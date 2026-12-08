@@ -55,17 +55,20 @@ if ( isset( $_SERVER['HTTP_X_FORWARDED_HOST'] ) && '' !== $_SERVER['HTTP_X_FORWA
 	$_SERVER['HTTP_HOST'] = trim( $forwarded_hosts[0] );
 }
 
-$an_site_url = $an_env( 'WP_SITE_URL', $an_env( 'SERVICE_URL_WORDPRESS' ) );
-if ( '' !== $an_site_url && str_contains( $an_site_url, ',' ) ) {
-	$an_site_url = trim( explode( ',', $an_site_url )[0] );
+$an_site_url = $an_env( 'WP_SITE_URL' );
+if ( '' === $an_site_url && ! empty( $_SERVER['HTTP_HOST'] ) ) {
+	$an_scheme   = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== $_SERVER['HTTPS'] ) ? 'https' : 'http';
+	$an_site_url = $an_scheme . '://' . preg_replace( '/[^a-zA-Z0-9.\-:]/', '', (string) $_SERVER['HTTP_HOST'] );
+}
+if ( '' === $an_site_url ) {
+	$an_site_url = $an_env( 'SERVICE_URL_WORDPRESS' );
+	if ( '' !== $an_site_url && str_contains( $an_site_url, ',' ) ) {
+		$an_site_url = trim( explode( ',', $an_site_url )[0] );
+	}
 }
 if ( '' === $an_site_url && '' !== $an_env( 'SERVICE_FQDN_WORDPRESS' ) ) {
 	$an_fqdn     = trim( explode( ',', $an_env( 'SERVICE_FQDN_WORDPRESS' ) )[0] );
 	$an_site_url = str_starts_with( $an_fqdn, 'http' ) ? $an_fqdn : 'https://' . $an_fqdn;
-}
-if ( '' === $an_site_url && ! empty( $_SERVER['HTTP_HOST'] ) ) {
-	$an_scheme   = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== $_SERVER['HTTPS'] ) ? 'https' : 'http';
-	$an_site_url = $an_scheme . '://' . preg_replace( '/[^a-zA-Z0-9.\-:]/', '', (string) $_SERVER['HTTP_HOST'] );
 }
 if ( '' !== $an_site_url ) {
 	$an_site_url = rtrim( $an_site_url, '/' );

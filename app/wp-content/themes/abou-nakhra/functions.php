@@ -141,6 +141,26 @@ add_filter( 'woocommerce_currency_symbol', static function ( string $symbol, str
 	return $symbol;
 }, 20, 2 );
 
+// Guarantee RTL HTML attributes & body class across every storefront page, user profile, and environment.
+add_filter( 'language_attributes', static function ( string $output ): string {
+	if ( is_admin() ) {
+		return $output;
+	}
+	if ( preg_match( '/\bdir=["\'][^"\']*["\']/i', $output ) ) {
+		$output = (string) preg_replace( '/\bdir=["\'][^"\']*["\']/i', 'dir="rtl"', $output );
+	} else {
+		$output = 'dir="rtl" ' . $output;
+	}
+	return $output;
+}, 99 );
+
+add_filter( 'body_class', static function ( array $classes ): array {
+	if ( ! is_admin() && ! in_array( 'rtl', $classes, true ) ) {
+		$classes[] = 'rtl';
+	}
+	return $classes;
+}, 99 );
+
 // Security headers on frontend HTML responses.
 add_action( 'send_headers', static function () {
 	if ( headers_sent() ) {
