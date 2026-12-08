@@ -1,0 +1,38 @@
+# Local server binaries, logs, database data & backups (NEVER commit)
+/runtime/
+/data/mysql/
+/data/backups/
+/data/.local-credentials.json
+/.env
+/.env.local
+/wp-cli.yml
+*.log
+
+# WordPress core (provided by official wordpress:php8.3-apache image in Coolify)
+/app/index.php
+/app/license.txt
+/app/readme.html
+/app/wp-*.php
+/app/xmlrpc.php
+/app/wp-admin/
+/app/wp-includes/
+
+# Third-party plugins/themes & dynamic runtime uploads (installed via Dockerfile / persistent volume)
+/app/wp-content/plugins/*
+!/app/wp-content/plugins/abou-nakhra-core/
+/app/wp-content/themes/*
+!/app/wp-content/themes/abou-nakhra/
+/app/wp-content/uploads/*
+!/app/wp-content/uploads/abou-nakhra-samples/
+/app/wp-content/languages/
+/app/wp-content/upgrade/
+/app/wp-content/upgrade-temp-backup/
+/app/wp-content/index.php
+/app/wp-content/plugins/index.php
+/app/wp-content/themes/index.php
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

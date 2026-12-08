@@ -1,0 +1,152 @@
+<?php
+/**
+ * Abou Nakhra Store Theme Functions.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+define( 'ABOU_NAKHRA_THEME_VERSION', '1.0.0' );
+define( 'ABOU_NAKHRA_THEME_DIR', get_template_directory() );
+define( 'ABOU_NAKHRA_THEME_URI', get_template_directory_uri() );
+
+require_once ABOU_NAKHRA_THEME_DIR . '/inc/template-tags.php';
+
+add_action( 'after_setup_theme', static function () {
+	load_theme_textdomain( 'abou-nakhra', ABOU_NAKHRA_THEME_DIR . '/languages' );
+
+	add_theme_support( 'title-tag' );
+	add_theme_support( 'post-thumbnails' );
+	add_theme_support( 'html5', array( 'search-form', 'comment-form', 'comment-list', 'gallery', 'caption', 'style', 'script' ) );
+	add_theme_support(
+		'woocommerce',
+		array(
+			'thumbnail_image_width' => 480,
+			'single_image_width'    => 900,
+			'product_grid'          => array(
+				'default_rows'    => 4,
+				'default_columns' => 4,
+			),
+		)
+	);
+	add_theme_support( 'wc-product-gallery-zoom' );
+	add_theme_support( 'wc-product-gallery-lightbox' );
+	add_theme_support( 'wc-product-gallery-slider' );
+
+	register_nav_menus(
+		array(
+			'primary' => 'القائمة الرئيسية',
+			'footer'  => 'روابط الفوتر السريعة',
+		)
+	);
+} );
+
+// Enqueue self-hosted fonts, exact design system CSS, and deferred storefront JS.
+add_action( 'wp_enqueue_scripts', static function () {
+	$fonts_css = ABOU_NAKHRA_THEME_DIR . '/assets/css/fonts.css';
+	$main_css  = ABOU_NAKHRA_THEME_DIR . '/assets/css/design-system.css';
+	$main_js   = ABOU_NAKHRA_THEME_DIR . '/assets/js/storefront.js';
+
+	wp_enqueue_style(
+		'abou-nakhra-fonts',
+		ABOU_NAKHRA_THEME_URI . '/assets/css/fonts.css',
+		array(),
+		file_exists( $fonts_css ) ? (string) filemtime( $fonts_css ) : ABOU_NAKHRA_THEME_VERSION
+	);
+	wp_enqueue_style(
+		'abou-nakhra-design',
+		ABOU_NAKHRA_THEME_URI . '/assets/css/design-system.css',
+		array( 'abou-nakhra-fonts' ),
+		file_exists( $main_css ) ? (string) filemtime( $main_css ) : ABOU_NAKHRA_THEME_VERSION
+	);
+
+	wp_enqueue_script(
+		'abou-nakhra-storefront',
+		ABOU_NAKHRA_THEME_URI . '/assets/js/storefront.js',
+		array(),
+		file_exists( $main_js ) ? (string) filemtime( $main_js ) : ABOU_NAKHRA_THEME_VERSION,
+		true
+	);
+
+	$store_data = abou_nakhra_get_store_data();
+	wp_localize_script(
+		'abou-nakhra-storefront',
+		'AbouNakhraConfig',
+		array(
+			'restUrl'      => esc_url_raw( rest_url( 'abou-nakhra/v1' ) ),
+			'nonce'        => wp_create_nonce( 'wp_rest' ),
+			'shopUrl'      => esc_url_raw( function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/shop/' ) ),
+			'cartUrl'      => esc_url_raw( function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/cart/' ) ),
+			'checkoutUrl'  => esc_url_raw( function_exists( 'wc_get_checkout_url' ) ? wc_get_checkout_url() : home_url( '/checkout/' ) ),
+			'whatsappNums' => $store_data['whatsapp_numbers'],
+			'whatsappDef'  => $store_data['whatsapp_default'],
+		)
+	);
+}, 30 );
+
+// Remove non-essential WordPress emoji & embed overhead for 2000-product storefront speed.
+add_action( 'init', static function () {
+	remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
+	remove_action( 'wp_print_styles', 'print_emoji_styles' );
+	remove_action( 'wp_head', 'wp_generator' );
+} );
+
+// Catalog query filtering: price ranges, on_sale, search, sorting.
+add_action( 'woocommerce_product_query', static function ( WP_Query $query ) {
+	if ( is_admin() || ! $query->is_main_query() ) {
+		return;
+	}
+
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended
+	$price_band = isset( $_GET['price_band'] ) ? sanitize_key( wp_unslash( $_GET['price_band'] ) ) : '';
+	$on_sale    = ! empty( $_GET['on_sale'] );
+	$in_stock   = ! empty( $_GET['in_stock'] );
+
+	$meta_query = (array) $query->get( 'meta_query' );
+	if ( '' !== $price_band ) {
+		if ( 'under_100' === $price_band ) {
+			$meta_query[] = array( 'key' => '_price', 'value' => 100, 'compare' => '<', 'type' => 'NUMERIC' );
+		} elseif ( '100_500' === $price_band ) {
+			$meta_query[] = array( 'key' => '_price', 'value' => array( 100, 500 ), 'compare' => 'BETWEEN', 'type' => 'NUMERIC' );
+		} elseif ( '500_2000' === $price_band ) {
+			$meta_query[] = array( 'key' => '_price', 'value' => array( 500, 2000 ), 'compare' => 'BETWEEN', 'type' => 'NUMERIC' );
+		} elseif ( 'over_2000' === $price_band ) {
+			$meta_query[] = array( 'key' => '_price', 'value' => 2000, 'compare' => '>', 'type' => 'NUMERIC' );
+		}
+	}
+
+	if ( $in_stock ) {
+		$meta_query[] = array( 'key' => '_stock_status', 'value' => 'instock' );
+	}
+	if ( ! empty( $meta_query ) ) {
+		$query->set( 'meta_query', $meta_query );
+	}
+
+	if ( $on_sale && function_exists( 'wc_get_product_ids_on_sale' ) ) {
+		$sale_ids = wc_get_product_ids_on_sale();
+		$query->set( 'post__in', ! empty( $sale_ids ) ? $sale_ids : array( 0 ) );
+	}
+
+	// Optimize shop grid pagination (16 per page for crisp 4x4 grid & fast queries on 2000 products).
+	$query->set( 'posts_per_page', 16 );
+	// phpcs:enable
+} );
+
+// Display Arabic currency label ج.م across storefront WooCommerce tables while preserving EGP ISO code.
+add_filter( 'woocommerce_currency_symbol', static function ( string $symbol, string $currency ): string {
+	if ( ! is_admin() && 'EGP' === $currency ) {
+		return 'ج.م';
+	}
+	return $symbol;
+}, 20, 2 );
+
+// Security headers on frontend HTML responses.
+add_action( 'send_headers', static function () {
+	if ( headers_sent() ) {
+		return;
+	}
+	header( 'X-Content-Type-Options: nosniff' );
+	header( 'X-Frame-Options: SAMEORIGIN' );
+	header( 'Referrer-Policy: strict-origin-when-cross-origin' );
+} );
