@@ -78,7 +78,14 @@ while ( have_posts() ) :
 		'ذهبي'  => '#d4af37',
 		'فضي'   => '#c0c5ce',
 		'أزرق'  => '#07518A',
+		'أبيض'  => '#f3f1ec',
+		'وردي'  => '#f2c9cf',
 	);
+	$brand_name = (string) $product->get_meta( '_an_brand', true );
+	$specs_list = $product->get_meta( '_an_specs', true );
+	if ( ! is_array( $specs_list ) ) {
+		$specs_list = array();
+	}
 	?>
 
 <div class="container pdp">
@@ -143,8 +150,18 @@ while ( have_posts() ) :
 
 			<h1 class="pdp__title"><?php echo esc_html( $product->get_name() ); ?></h1>
 
-			<?php if ( $product->get_sku() ) : ?>
-				<div class="pdp__brand">رمز المنتج (SKU): <code dir="ltr"><?php echo esc_html( $product->get_sku() ); ?></code></div>
+			<?php if ( '' !== $brand_name || $product->get_sku() ) : ?>
+				<div class="pdp__brand">
+					<?php if ( '' !== $brand_name ) : ?>
+						<span>الماركة: <strong><?php echo esc_html( $brand_name ); ?></strong></span>
+					<?php endif; ?>
+					<?php if ( '' !== $brand_name && $product->get_sku() ) : ?>
+						<span> · </span>
+					<?php endif; ?>
+					<?php if ( $product->get_sku() ) : ?>
+						<span>رمز المنتج (SKU): <code dir="ltr"><?php echo esc_html( $product->get_sku() ); ?></code></span>
+					<?php endif; ?>
+				</div>
 			<?php endif; ?>
 
 			<div class="pdp__price price price--lg">
@@ -246,10 +263,13 @@ while ( have_posts() ) :
 			<div class="pdp__section">
 				<h2 class="pdp__h2">تفاصيل ومواصفات المنتج</h2>
 				<ul class="specs">
-					<?php if ( $product->get_attribute( 'color' ) ) : ?>
+					<?php foreach ( $specs_list as $spec_item ) : ?>
+						<li><?php echo esc_html( (string) $spec_item ); ?></li>
+					<?php endforeach; ?>
+					<?php if ( empty( $specs_list ) && $product->get_attribute( 'color' ) ) : ?>
 						<li>الألوان المتوفرة: <?php echo esc_html( $product->get_attribute( 'color' ) ); ?></li>
 					<?php endif; ?>
-					<?php if ( $product->get_attribute( 'size' ) ) : ?>
+					<?php if ( empty( $specs_list ) && $product->get_attribute( 'size' ) ) : ?>
 						<li>المقاسات / القطع: <?php echo esc_html( $product->get_attribute( 'size' ) ); ?></li>
 					<?php endif; ?>
 					<li>الشحن والتوصيل متاح لمحافظات مصر أو الاستلام المباشر من السنتر.</li>

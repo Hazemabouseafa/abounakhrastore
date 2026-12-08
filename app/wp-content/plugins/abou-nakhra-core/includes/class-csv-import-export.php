@@ -265,6 +265,10 @@ class Abou_Nakhra_CSV_Import_Export {
 				$product->set_attributes( $attrs );
 			}
 		} elseif ( 'variable' === $type ) {
+			if ( $existing_id > 0 ) {
+				wp_set_object_terms( $existing_id, 'variable', 'product_type' );
+				clean_post_cache( $existing_id );
+			}
 			$product = $existing_id ? wc_get_product( $existing_id ) : new WC_Product_Variable();
 			if ( ! $product instanceof WC_Product_Variable ) {
 				$product = new WC_Product_Variable( $existing_id ?: 0 );
@@ -316,15 +320,16 @@ class Abou_Nakhra_CSV_Import_Export {
 			}
 		}
 
-		// Variable parent attributes.
-		if ( 'variable' === $type ) {
+		// Product attributes (variation-enabled for variable products, informational for simple products).
+		if ( in_array( $type, array( 'variable', 'simple' ), true ) ) {
+			$is_var    = ( 'variable' === $type );
 			$var_attrs = array();
 			if ( ! empty( $row['color'] ) ) {
 				$a = new WC_Product_Attribute();
 				$a->set_name( 'color' );
 				$a->set_options( array_map( 'trim', explode( '|', (string) $row['color'] ) ) );
 				$a->set_visible( true );
-				$a->set_variation( true );
+				$a->set_variation( $is_var );
 				$var_attrs[] = $a;
 			}
 			if ( ! empty( $row['size'] ) ) {
@@ -332,7 +337,7 @@ class Abou_Nakhra_CSV_Import_Export {
 				$a->set_name( 'size' );
 				$a->set_options( array_map( 'trim', explode( '|', (string) $row['size'] ) ) );
 				$a->set_visible( true );
-				$a->set_variation( true );
+				$a->set_variation( $is_var );
 				$var_attrs[] = $a;
 			}
 			if ( ! empty( $var_attrs ) ) {
@@ -382,6 +387,22 @@ class Abou_Nakhra_CSV_Import_Export {
 			}
 		}
 
+		if ( isset( $row['featured'] ) && '' !== $row['featured'] && 'variation' !== $type ) {
+			$product->set_featured( in_array( strtolower( (string) $row['featured'] ), array( '1', 'true', 'yes' ), true ) );
+		}
+		if ( ! empty( $row['added_at'] ) && 'variation' !== $type ) {
+			$ts = strtotime( (string) $row['added_at'] . ' 12:00:00' );
+			if ( $ts ) {
+				$product->set_date_created( $ts );
+			}
+		}
+		if ( array_key_exists( 'brand', $row ) && 'variation' !== $type ) {
+			$product->update_meta_data( '_an_brand', sanitize_text_field( (string) $row['brand'] ) );
+		}
+		if ( isset( $row['specs'] ) && '' !== $row['specs'] && 'variation' !== $type ) {
+			$specs_arr = array_values( array_filter( array_map( 'trim', explode( '|', (string) $row['specs'] ) ) ) );
+			$product->update_meta_data( '_an_specs', $specs_arr );
+		}
 		if ( ! empty( $row['is_sample'] ) ) {
 			$product->update_meta_data( '_an_is_sample', 'yes' );
 		}

@@ -36,10 +36,11 @@ $var_obj       = $sample_var ? wc_get_product( $sample_var ) : null;
 $assert( 'Sample Simple Product Imported', $sample_simple > 0 );
 $assert( 'Sample Variable Product & 3 Variations Imported', $var_obj instanceof WC_Product_Variable && 3 === count( $var_obj->get_children() ) );
 
-// 3. CSV Re-import Deduplication Test (re-importing sample CSV must update 31 and create 0)
-$csv_path = dirname( ABSPATH ) . '/data/sample-testing-catalog.csv';
-$job      = Abou_Nakhra_CSV_Import_Export::create_job_from_file( $csv_path, 1 );
-$batch    = array();
+// 3. CSV Re-import Deduplication Test (re-importing sample CSV must match row count cleanly and create 0)
+$csv_path      = dirname( ABSPATH ) . '/data/sample-testing-catalog.csv';
+$expected_rows = count( Abou_Nakhra_CSV_Import_Export::read_csv_rows( $csv_path ) );
+$job           = Abou_Nakhra_CSV_Import_Export::create_job_from_file( $csv_path, 1 );
+$batch         = array();
 if ( ! empty( $job['ok'] ) ) {
 	do {
 		$batch = Abou_Nakhra_CSV_Import_Export::process_batch( $job['job_key'], 50 );
@@ -47,8 +48,8 @@ if ( ! empty( $job['ok'] ) ) {
 }
 $assert(
 	'CSV Re-import SKU Deduplication',
-	! empty( $batch['ok'] ) && 0 === (int) $batch['created_count'] && 31 === (int) $batch['updated_count'] && 0 === (int) $batch['error_count'],
-	'created=' . ( $batch['created_count'] ?? -1 ) . ' updated=' . ( $batch['updated_count'] ?? -1 )
+	! empty( $batch['ok'] ) && $expected_rows > 0 && 0 === (int) $batch['created_count'] && $expected_rows === (int) $batch['updated_count'] && 0 === (int) $batch['error_count'],
+	'created=' . ( $batch['created_count'] ?? -1 ) . ' updated=' . ( $batch['updated_count'] ?? -1 ) . ' expected=' . $expected_rows
 );
 
 // 4. Inventory Manual Adjustment + Ledger Attribution + Cancellation Restore

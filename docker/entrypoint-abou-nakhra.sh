@@ -116,6 +116,8 @@ if ! wp_cli core is-installed >/dev/null 2>&1; then
   wp_cli eval 'if ( class_exists( "WC_Install" ) ) { WC_Install::create_pages(); }'
   wp_cli eval 'Abou_Nakhra_Core::activate();'
   wp_cli eval-file /var/www/scripts/bootstrap-store.php
+  CATALOG_SHA="$(sha256sum /var/www/data/sample-testing-catalog.csv | awk '{print $1}')"
+  wp_cli option update an_catalog_sha "${CATALOG_SHA}"
   wp_cli option update abou_nakhra_bootstrapped "1"
 
   chown -R www-data:www-data "${UPLOADS_DIR}"
@@ -123,6 +125,16 @@ else
   wp_cli plugin activate woocommerce abou-nakhra-core >/dev/null 2>&1 || true
   wp_cli theme activate abou-nakhra >/dev/null 2>&1 || true
   wp_cli eval 'if ( class_exists( "Abou_Nakhra_Core" ) ) { Abou_Nakhra_Core::create_tables(); }' >/dev/null 2>&1 || true
+  if [ "${SEED_SAMPLE_CATALOG:-true}" = "true" ]; then
+    CUR_SHA="$(sha256sum /var/www/data/sample-testing-catalog.csv | awk '{print $1}')"
+    SAVED_SHA="$(wp_cli option get an_catalog_sha 2>/dev/null || echo "")"
+    if [ "${CUR_SHA}" != "${SAVED_SHA}" ]; then
+      echo "[Abou Nakhra] Reference catalog updated (${CUR_SHA}) — syncing products and categories..."
+      wp_cli eval-file /var/www/scripts/bootstrap-store.php || true
+      wp_cli option update an_catalog_sha "${CUR_SHA}" || true
+      chown -R www-data:www-data "${UPLOADS_DIR}"
+    fi
+  fi
   wp_cli rewrite flush --hard >/dev/null 2>&1 || true
 fi
 

@@ -140,9 +140,11 @@ function abou_nakhra_render_product_card( WC_Product $product ): void {
 			'ذهبي'  => '#d4af37',
 			'فضي'   => '#c0c5ce',
 			'أزرق'  => '#07518A',
-			'أبيض'  => '#f5f5f5',
+			'أبيض'  => '#f3f1ec',
+			'وردي'  => '#f2c9cf',
 		);
-		foreach ( array_slice( array_map( 'trim', explode( ',', $color_attr ) ), 0, 4 ) as $cname ) {
+		$parts = preg_split( '/\s*[|,]\s*/', $color_attr ) ?: array();
+		foreach ( array_slice( array_filter( array_map( 'trim', $parts ) ), 0, 4 ) as $cname ) {
 			$color_hexes[] = $palette_map[ $cname ] ?? '#9c958e';
 		}
 	}
