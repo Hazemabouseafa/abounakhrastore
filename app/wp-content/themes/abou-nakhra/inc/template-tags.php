@@ -12,17 +12,95 @@ function abou_nakhra_get_store_data(): array {
 		return Abou_Nakhra_Store_Settings::get_all();
 	}
 	return array(
-		'store_name_ar'    => 'سنتر أبو نخرة',
-		'store_name_en'    => 'Abou Nakhra Store',
-		'address_ar'       => 'سنتر أبو نخرة - أول شارع التلفزيون - بجوار بنك مصر الإسلامي.',
-		'hours_ar'         => 'يومياً من 10 صباحًا – 10 مساءً (الإجازة الأسبوعية: الجمعة)',
-		'whatsapp_numbers' => array( '+201030820303', '+201060636979' ),
+		'store_name_ar'        => 'سنتر أبو نخرة',
+		'store_name_en'        => 'Abou Nakhra Store',
+		'address_ar'           => 'سنتر أبو نخرة - أول شارع التلفزيون - بجوار بنك مصر الإسلامي.',
+		'hours_ar'             => 'يومياً من 10 صباحًا – 10 مساءً (الإجازة الأسبوعية: الجمعة)',
+		'announcement_enabled' => true,
+		'announcement_text'    => 'الشحن داخل أسوان فقط حالياً',
+		'whatsapp_numbers'     => array( '+201030820303', '+201060636979' ),
 		'whatsapp_default' => '+201030820303',
 		'telegram_url'     => 'https://t.me/abonakrh',
 		'facebook_url'     => '',
 		'instagram_url'    => '',
 		'tiktok_url'       => '',
 	);
+}
+
+function abou_nakhra_get_homepage_data(): array {
+	if ( class_exists( 'Abou_Nakhra_Homepage_Settings' ) ) {
+		return Abou_Nakhra_Homepage_Settings::get_all();
+	}
+	return array(
+		'hero'         => array(
+			'kicker'           => 'سنتر أبو نخرة',
+			'title'            => 'كل اللي بيتك محتاجه',
+			'accent'           => 'في مكان واحد',
+			'text'             => 'أواني طهي، أدوات مطبخ، منظفات وحلول تخزين مختارة بعناية، بأسعار تناسب كل بيت مصري.',
+			'cta1_text'        => 'تسوّق الآن',
+			'cta1_url'         => '',
+			'cta2_text'        => 'استكشف الأقسام',
+			'cta2_url'         => '#categories',
+			'show_chips'       => true,
+			'chips_limit'      => 6,
+			'desktop_image_id' => 0,
+			'mobile_image_id'  => 0,
+		),
+		'cats_section' => array(
+			'title'    => 'تسوّق حسب القسم',
+			'subtitle' => 'اختار القسم وابدأ التصفح',
+			'limit'    => 6,
+		),
+		'best_rail'    => array( 'title' => 'الأكثر طلبًا', 'subtitle' => 'منتجات بيحبها عملاؤنا', 'source' => 'best_sellers', 'limit' => 8 ),
+		'promo_slides' => array(),
+		'spotlight'    => array( 'eyebrow' => 'المنظفات والعناية', 'title' => 'نظافة البيت', 'desc' => 'كل مستلزمات التنظيف اليومية بأسعار في المتناول وجودة مضمونة.', 'btn_text' => 'عرض الكل', 'cat_slug' => 'cleaning', 'custom_url' => '', 'limit' => 6, 'product_ids' => array() ),
+		'tiles'        => array(),
+		'new_rail'     => array( 'title' => 'وصل حديثًا', 'subtitle' => 'أحدث ما أضفناه للسنتر', 'source' => 'newest', 'limit' => 8 ),
+	);
+}
+
+function abou_nakhra_get_ordered_categories( bool $top_level_only = false, bool $home_only = false ): array {
+	if ( class_exists( 'Abou_Nakhra_Homepage_Settings' ) ) {
+		return Abou_Nakhra_Homepage_Settings::get_ordered_categories( $top_level_only, $home_only );
+	}
+	$args = array(
+		'taxonomy'   => 'product_cat',
+		'hide_empty' => false,
+		'exclude'    => array( (int) get_option( 'default_product_cat' ) ),
+		'orderby'    => 'term_id',
+		'order'      => 'ASC',
+	);
+	if ( $top_level_only ) {
+		$args['parent'] = 0;
+	}
+	$terms = get_terms( $args );
+	return is_wp_error( $terms ) ? array() : $terms;
+}
+
+function abou_nakhra_query_rail_products( string $source, int $limit = 8 ): array {
+	$args = array(
+		'limit'  => max( 1, $limit ),
+		'status' => 'publish',
+	);
+	if ( str_starts_with( $source, 'cat:' ) ) {
+		$slug = sanitize_title( substr( $source, 4 ) );
+		if ( '' !== $slug ) {
+			$args['category'] = array( $slug );
+		}
+	} elseif ( 'featured' === $source ) {
+		$args['featured'] = true;
+	} elseif ( 'on_sale' === $source && function_exists( 'wc_get_product_ids_on_sale' ) ) {
+		$sale_ids        = wc_get_product_ids_on_sale();
+		$args['include'] = ! empty( $sale_ids ) ? $sale_ids : array( 0 );
+	} elseif ( 'newest' === $source ) {
+		$args['orderby'] = 'date';
+		$args['order']   = 'DESC';
+	} else {
+		$args['orderby']  = 'meta_value_num';
+		$args['meta_key'] = 'total_sales';
+		$args['order']    = 'DESC';
+	}
+	return wc_get_products( $args );
 }
 
 function abou_nakhra_format_price( float $amount ): string {

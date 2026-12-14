@@ -10,62 +10,53 @@ if ( ! defined( 'ABSPATH' ) ) {
 get_header();
 
 $store      = abou_nakhra_get_store_data();
+$hp         = abou_nakhra_get_homepage_data();
 $shop_url   = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/shop/' );
 $logo_mark  = ABOU_NAKHRA_THEME_URI . '/assets/images/brand/logo-mark.png';
-$hero_desk  = ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-desktop.webp';
-$hero_mob   = ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-mobile.webp';
 
-// Fetch top-level WooCommerce categories (exclude Uncategorized).
-$all_cats = get_terms(
-	array(
-		'taxonomy'   => 'product_cat',
-		'hide_empty' => false,
-		'parent'     => 0,
-		'exclude'    => array( (int) get_option( 'default_product_cat' ) ),
-		'orderby'    => 'term_id',
-		'order'      => 'ASC',
-	)
-);
-if ( is_wp_error( $all_cats ) ) {
-	$all_cats = array();
+$hero_cfg   = $hp['hero'];
+$hero_desk  = ! empty( $hero_cfg['desktop_image_id'] )
+	? (string) wp_get_attachment_image_url( (int) $hero_cfg['desktop_image_id'], 'full' )
+	: ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-desktop.webp';
+$hero_mob   = ! empty( $hero_cfg['mobile_image_id'] )
+	? (string) wp_get_attachment_image_url( (int) $hero_cfg['mobile_image_id'], 'full' )
+	: ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-mobile.webp';
+
+// Ordered home categories (1st = الأجهزة الإلكترونية by default, customizable via Overview).
+$ordered_home_cats = abou_nakhra_get_ordered_categories( false, true );
+if ( empty( $ordered_home_cats ) ) {
+	$ordered_home_cats = abou_nakhra_get_ordered_categories( true, false );
 }
-$hero_cats = array_slice( $all_cats, 0, 5 );
+$cats_cfg   = $hp['cats_section'];
+$cats_limit = (int) ( $cats_cfg['limit'] ?? 6 );
+$home_cats  = $cats_limit > 0 ? array_slice( $ordered_home_cats, 0, $cats_limit ) : $ordered_home_cats;
+$hero_chips = array_slice( $ordered_home_cats, 0, max( 1, (int) ( $hero_cfg['chips_limit'] ?? 6 ) ) );
 
-// Best sellers (by featured or sales).
-$best_sellers = wc_get_products(
-	array(
-		'limit'   => 8,
-		'status'  => 'publish',
-		'orderby' => 'meta_value_num',
-		'meta_key'=> 'total_sales',
-		'order'   => 'DESC',
-	)
-);
+// Rail 1: Best Sellers (customizable title, source & limit).
+$best_cfg     = $hp['best_rail'];
+$best_sellers = abou_nakhra_query_rail_products( (string) $best_cfg['source'], (int) $best_cfg['limit'] );
 
-// Cleaning spotlight products.
-$cleaning_cat = get_term_by( 'slug', 'cleaning', 'product_cat' );
-if ( ! $cleaning_cat ) {
-	$cleaning_cat = get_term_by( 'name', 'المنظفات والعناية', 'product_cat' );
+// Spotlight ("نظافة البيت") card & opposite products.
+$sp_cfg       = $hp['spotlight'];
+$sp_cat_slug  = sanitize_title( (string) ( $sp_cfg['cat_slug'] ?? 'cleaning' ) );
+$sp_cat       = '' !== $sp_cat_slug ? get_term_by( 'slug', $sp_cat_slug, 'product_cat' ) : null;
+$sp_limit     = max( 2, (int) ( $sp_cfg['limit'] ?? 6 ) );
+$sp_manual    = array_filter( array_map( 'intval', (array) ( $sp_cfg['product_ids'] ?? array() ) ) );
+if ( ! empty( $sp_manual ) ) {
+	$sp_products = wc_get_products( array( 'include' => $sp_manual, 'status' => 'publish', 'orderby' => 'include', 'limit' => count( $sp_manual ) ) );
+} else {
+	$sp_query_args = array( 'limit' => $sp_limit, 'status' => 'publish' );
+	if ( $sp_cat instanceof WP_Term ) {
+		$sp_query_args['category'] = array( $sp_cat->slug );
+	}
+	$sp_products = wc_get_products( $sp_query_args );
 }
-$cleaning_products = wc_get_products(
-	array(
-		'limit'    => 6,
-		'status'   => 'publish',
-		'category' => $cleaning_cat ? array( $cleaning_cat->slug ) : array(),
-	)
-);
 
-// New arrivals.
-$new_arrivals = wc_get_products(
-	array(
-		'limit'   => 8,
-		'status'  => 'publish',
-		'orderby' => 'date',
-		'order'   => 'DESC',
-	)
-);
+// Rail 2: New Arrivals (customizable title, source & limit).
+$new_cfg      = $hp['new_rail'];
+$new_arrivals = abou_nakhra_query_rail_products( (string) $new_cfg['source'], (int) $new_cfg['limit'] );
 
-// Helper to fetch first product image for a category fallback.
+// Resolve category or product thumbnail cleanly.
 $cat_img_url = static function ( $term ): string {
 	if ( ! $term instanceof WP_Term ) {
 		return wc_placeholder_img_src( 'woocommerce_thumbnail' );
@@ -86,16 +77,40 @@ $cat_img_url = static function ( $term ): string {
 
 $cat_tones = array( '', 'ccard--yellow', 'ccard--red', 'ccard--sky', '' );
 
-// Resolve images for promo carousel & 3-up tiles dynamically from real WC products.
 $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $best_sellers ): string {
-	$prods = wc_get_products( array( 'limit' => 1, 'status' => 'publish', 'category' => array( $cat_slug ) ) );
-	if ( ! empty( $prods ) && $prods[0]->get_image_id() ) {
-		return (string) wp_get_attachment_image_url( $prods[0]->get_image_id(), 'woocommerce_thumbnail' );
+	if ( '' !== $cat_slug ) {
+		$prods = wc_get_products( array( 'limit' => 1, 'status' => 'publish', 'category' => array( $cat_slug ) ) );
+		if ( ! empty( $prods ) && $prods[0]->get_image_id() ) {
+			return (string) wp_get_attachment_image_url( $prods[0]->get_image_id(), 'woocommerce_thumbnail' );
+		}
+		$term = get_term_by( 'slug', $cat_slug, 'product_cat' );
+		if ( $term instanceof WP_Term ) {
+			$tid = (int) get_term_meta( $term->term_id, 'thumbnail_id', true );
+			if ( $tid ) {
+				$tu = wp_get_attachment_image_url( $tid, 'woocommerce_thumbnail' );
+				if ( $tu ) {
+					return (string) $tu;
+				}
+			}
+		}
 	}
 	if ( isset( $best_sellers[ $fallback_idx ] ) && $best_sellers[ $fallback_idx ]->get_image_id() ) {
 		return (string) wp_get_attachment_image_url( $best_sellers[ $fallback_idx ]->get_image_id(), 'woocommerce_thumbnail' );
 	}
 	return wc_placeholder_img_src( 'woocommerce_thumbnail' );
+};
+
+$resolve_link = static function ( string $cat_slug, string $custom_url ) use ( $shop_url ): string {
+	if ( '' !== trim( $custom_url ) ) {
+		return $custom_url;
+	}
+	if ( '' !== $cat_slug ) {
+		$link = get_term_link( $cat_slug, 'product_cat' );
+		if ( ! is_wp_error( $link ) ) {
+			return (string) $link;
+		}
+	}
+	return $shop_url;
 };
 ?>
 
@@ -111,27 +126,31 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 		<div class="hero__copy">
 			<div class="hero__kicker">
 				<img src="<?php echo esc_url( $logo_mark ); ?>" alt="" width="30" height="30">
-				<span><?php echo esc_html( $store['store_name_ar'] ); ?></span>
+				<span><?php echo esc_html( $hero_cfg['kicker'] ?: $store['store_name_ar'] ); ?></span>
 			</div>
 
 			<h1 class="hero__title">
-				كل اللي بيتك محتاجه
-				<span class="hero__accent">في مكان واحد</span>
+				<?php echo esc_html( $hero_cfg['title'] ); ?>
+				<?php if ( '' !== $hero_cfg['accent'] ) : ?>
+					<span class="hero__accent"><?php echo esc_html( $hero_cfg['accent'] ); ?></span>
+				<?php endif; ?>
 			</h1>
 
-			<p class="hero__text">أواني طهي، أدوات مطبخ، منظفات وحلول تخزين مختارة بعناية، بأسعار تناسب كل بيت مصري.</p>
+			<p class="hero__text"><?php echo esc_html( $hero_cfg['text'] ); ?></p>
 
 			<div class="hero__ctas">
-				<a class="btn btn--primary btn--lg" href="<?php echo esc_url( $shop_url ); ?>">
-					<span>تسوّق الآن</span>
+				<a class="btn btn--primary btn--lg" href="<?php echo esc_url( $hero_cfg['cta1_url'] ?: $shop_url ); ?>">
+					<span><?php echo esc_html( $hero_cfg['cta1_text'] ?: 'تسوّق الآن' ); ?></span>
 					<?php echo abou_nakhra_svg_icon( 'arrow-l', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 				</a>
-				<a class="btn btn--glass btn--lg" href="#categories">استكشف الأقسام</a>
+				<?php if ( '' !== $hero_cfg['cta2_text'] ) : ?>
+					<a class="btn btn--glass btn--lg" href="<?php echo esc_url( $hero_cfg['cta2_url'] ?: '#categories' ); ?>"><?php echo esc_html( $hero_cfg['cta2_text'] ); ?></a>
+				<?php endif; ?>
 			</div>
 
-			<?php if ( ! empty( $hero_cats ) ) : ?>
+			<?php if ( ! empty( $hero_cfg['show_chips'] ) && ! empty( $hero_chips ) ) : ?>
 				<div class="hero__chips">
-					<?php foreach ( $hero_cats as $cat ) : ?>
+					<?php foreach ( $hero_chips as $cat ) : ?>
 						<a href="<?php echo esc_url( get_term_link( $cat ) ); ?>"><?php echo esc_html( $cat->name ); ?></a>
 					<?php endforeach; ?>
 				</div>
@@ -140,13 +159,13 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 	</div>
 </section>
 
-<!-- 2. SHOP BY CATEGORY (FRYING-PAN CARDS) -->
+<!-- 2. SHOP BY CATEGORY ROW -->
 <section class="section section--cats reveal" id="categories">
 	<div class="container">
 		<div class="section-head">
 			<div>
-				<h2 class="section-title"><span class="spark" aria-hidden="true"></span><span>تسوّق حسب القسم</span></h2>
-				<p class="section-text">اختار القسم وابدأ التصفح</p>
+				<h2 class="section-title"><span class="spark" aria-hidden="true"></span><span><?php echo esc_html( $cats_cfg['title'] ?: 'تسوّق حسب القسم' ); ?></span></h2>
+				<p class="section-text"><?php echo esc_html( $cats_cfg['subtitle'] ?: 'اختار القسم وابدأ التصفح' ); ?></p>
 			</div>
 			<a class="link-arrow" href="<?php echo esc_url( $shop_url ); ?>">
 				<span>عرض الكل</span>
@@ -154,9 +173,14 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 			</a>
 		</div>
 
-		<div class="rail rail--cats">
+		<?php
+		$cat_count     = count( $home_cats );
+		$is_cat_scroll = $cat_count > 6;
+		$cats_cols     = max( 1, min( 6, $cat_count ) );
+		?>
+		<div class="rail rail--cats <?php echo $is_cat_scroll ? 'rail--cats-scroll' : ''; ?>" style="--cats-cols:<?php echo esc_attr( (string) $cats_cols ); ?>;">
 			<div class="rail__track">
-				<?php foreach ( $hero_cats as $i => $cat ) : ?>
+				<?php foreach ( $home_cats as $i => $cat ) : ?>
 					<?php $tone_cls = $cat_tones[ $i % count( $cat_tones ) ]; ?>
 					<div class="rail__item">
 						<a class="ccard <?php echo esc_attr( $tone_cls ); ?>" href="<?php echo esc_url( get_term_link( $cat ) ); ?>">
@@ -171,17 +195,21 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 					</div>
 				<?php endforeach; ?>
 			</div>
+			<?php if ( $is_cat_scroll ) : ?>
+				<button type="button" class="rail__btn rail__btn--prev" aria-label="السابق"><?php echo abou_nakhra_svg_icon( 'chev-r', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+				<button type="button" class="rail__btn rail__btn--next" aria-label="التالي"><?php echo abou_nakhra_svg_icon( 'chev-l', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+			<?php endif; ?>
 		</div>
 	</div>
 </section>
 
-<!-- 3. BEST SELLERS -->
+<!-- 3. BEST SELLERS RAIL -->
 <section class="section reveal">
 	<div class="container">
 		<div class="section-head">
 			<div>
-				<h2 class="section-title"><span class="spark" aria-hidden="true"></span><span>الأكثر طلبًا</span></h2>
-				<p class="section-text">منتجات بيحبها عملاؤنا</p>
+				<h2 class="section-title"><span class="spark" aria-hidden="true"></span><span><?php echo esc_html( $best_cfg['title'] ?: 'الأكثر طلبًا' ); ?></span></h2>
+				<p class="section-text"><?php echo esc_html( $best_cfg['subtitle'] ); ?></p>
 			</div>
 			<a class="link-arrow" href="<?php echo esc_url( add_query_arg( 'orderby', 'popularity', $shop_url ) ); ?>">
 				<span>عرض الكل</span>
@@ -202,67 +230,43 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 </section>
 
 <!-- 4. PROMO CAROUSEL BANNER -->
+<?php
+$promo_slides = array_values(
+	array_filter(
+		(array) ( $hp['promo_slides'] ?? array() ),
+		static fn( $sl ) => is_array( $sl ) && ( ! isset( $sl['enabled'] ) || ! empty( $sl['enabled'] ) )
+	)
+);
+if ( ! empty( $promo_slides ) ) :
+?>
 <section class="section section--tight reveal">
 	<div class="container">
 		<div class="promo" role="region" aria-label="عروض الأقسام المميزة">
 			<div class="promo__stage">
-				<?php
-				$slides = array(
-					array(
-						'cls'     => '',
-						'eyebrow' => 'أواني الطهي',
-						'title'   => 'أطقم حلل تكمّل مطبخك',
-						'desc'    => 'جرانيت وستانلس وتيفال من ماركات موثوقة بأفضل أسعار الجملة والقطاعي.',
-						'cta_cls' => 'btn--light',
-						'url'     => get_term_link( 'cookware', 'product_cat' ),
-						'img_a'   => $pick_img( 'cookware', 0 ),
-						'img_b'   => $pick_img( 'cookware', 1 ),
-					),
-					array(
-						'cls'     => 'promo__slide--red',
-						'eyebrow' => 'التقديم والديكور',
-						'title'   => 'سفرة تفرّح ضيوفك',
-						'desc'    => 'صواني تقديم، أطقم سفرة، وقطع ديكور تضيف لمسة راقية لبيتك.',
-						'cta_cls' => 'btn--light',
-						'url'     => get_term_link( 'serving-decor', 'product_cat' ),
-						'img_a'   => $pick_img( 'serving-decor', 2 ),
-						'img_b'   => $pick_img( 'serving-decor', 3 ),
-					),
-					array(
-						'cls'     => 'promo__slide--sky',
-						'eyebrow' => 'التخزين والأثاث',
-						'title'   => 'رتّب بيتك بذكاء',
-						'desc'    => 'منظمات مطبخ، وحدات تخزين، وحلول عملية تناسب كل مساحة.',
-						'cta_cls' => 'btn--outline',
-						'url'     => get_term_link( 'storage-furniture', 'product_cat' ),
-						'img_a'   => $pick_img( 'storage-furniture', 4 ),
-						'img_b'   => $pick_img( 'storage-furniture', 5 ),
-					),
-					array(
-						'cls'     => 'promo__slide--yellow',
-						'eyebrow' => 'المنظفات والعناية',
-						'title'   => 'نظافة كل يوم',
-						'desc'    => 'كبسولات غسيل، منظفات مطبخ، ومستلزمات عناية منزلية بأسعار التوفير.',
-						'cta_cls' => 'btn--outline',
-						'url'     => get_term_link( 'cleaning', 'product_cat' ),
-						'img_a'   => $pick_img( 'cleaning', 6 ),
-						'img_b'   => $pick_img( 'cleaning', 7 ),
-					),
-				);
-				foreach ( $slides as $si => $sl ) :
-					$slide_url = is_wp_error( $sl['url'] ) ? $shop_url : $sl['url'];
+				<?php foreach ( $promo_slides as $si => $sl ) : ?>
+					<?php
+					$slide_cat = (string) ( $sl['cat_slug'] ?? '' );
+					$slide_url = $resolve_link( $slide_cat, (string) ( $sl['custom_url'] ?? '' ) );
+					$tone      = (string) ( $sl['tone'] ?? '' );
+					$cta_cls   = ( 'promo__slide--sky' === $tone || 'promo__slide--yellow' === $tone ) ? 'btn--outline' : 'btn--light';
+					$img_a     = ! empty( $sl['img_a_id'] )
+						? (string) wp_get_attachment_image_url( (int) $sl['img_a_id'], 'medium' )
+						: $pick_img( $slide_cat, $si * 2 );
+					$img_b     = ! empty( $sl['img_b_id'] )
+						? (string) wp_get_attachment_image_url( (int) $sl['img_b_id'], 'medium' )
+						: $pick_img( $slide_cat, $si * 2 + 1 );
 					?>
-					<div class="promo__slide <?php echo esc_attr( $sl['cls'] . ( 0 === $si ? ' is-active' : '' ) ); ?>">
+					<div class="promo__slide <?php echo esc_attr( $tone . ( 0 === $si ? ' is-active' : '' ) ); ?>">
 						<div class="promo__copy">
 							<span class="promo__eyebrow"><?php echo esc_html( $sl['eyebrow'] ); ?></span>
 							<h2 class="promo__title"><?php echo esc_html( $sl['title'] ); ?></h2>
 							<p><?php echo esc_html( $sl['desc'] ); ?></p>
-							<a class="btn <?php echo esc_attr( $sl['cta_cls'] ); ?>" href="<?php echo esc_url( $slide_url ); ?>">تسوّق القسم</a>
+							<a class="btn <?php echo esc_attr( $cta_cls ); ?>" href="<?php echo esc_url( $slide_url ); ?>"><?php echo esc_html( $sl['btn_text'] ?: 'تسوّق القسم' ); ?></a>
 						</div>
 						<div class="promo__art" aria-hidden="true">
 							<div class="promo__ring"></div>
-							<img class="promo__img promo__img--a" src="<?php echo esc_url( $sl['img_a'] ); ?>" alt="" width="280" height="280" loading="lazy">
-							<img class="promo__img promo__img--b" src="<?php echo esc_url( $sl['img_b'] ); ?>" alt="" width="160" height="160" loading="lazy">
+							<img class="promo__img promo__img--a" src="<?php echo esc_url( $img_a ); ?>" alt="" width="280" height="280" loading="lazy">
+							<img class="promo__img promo__img--b" src="<?php echo esc_url( $img_b ); ?>" alt="" width="160" height="160" loading="lazy">
 						</div>
 					</div>
 				<?php endforeach; ?>
@@ -271,7 +275,7 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 				<button type="button" class="promo__arrow promo__prev" aria-label="السابق"><?php echo abou_nakhra_svg_icon( 'chev-r', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
 				<button type="button" class="promo__arrow promo__next" aria-label="التالي"><?php echo abou_nakhra_svg_icon( 'chev-l', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
 				<div class="promo__dots">
-					<?php foreach ( $slides as $si => $sl ) : ?>
+					<?php foreach ( $promo_slides as $si => $sl ) : ?>
 						<button type="button" class="promo__dot <?php echo 0 === $si ? 'is-active' : ''; ?>" aria-label="الشريحة <?php echo esc_attr( (string) ( $si + 1 ) ); ?>"></button>
 					<?php endforeach; ?>
 				</div>
@@ -280,18 +284,20 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 		</div>
 	</div>
 </section>
+<?php endif; ?>
 
-<!-- 5. CLEANING SPOTLIGHT -->
+<!-- 5. SPOTLIGHT CARD ("نظافة البيت") & OPPOSITE PRODUCTS -->
+<?php $sp_url = $resolve_link( $sp_cat_slug, (string) ( $sp_cfg['custom_url'] ?? '' ) ); ?>
 <section class="section spotlight reveal">
 	<div class="container">
 		<div class="spotlight__grid">
 			<div class="spotlight__panel">
-				<span class="spotlight__eyebrow">المنظفات والعناية</span>
-				<h2 class="spotlight__title">نظافة البيت</h2>
-				<p>كل مستلزمات التنظيف اليومية بأسعار في المتناول وجودة مضمونة.</p>
-				<a class="btn btn--light btn--sm" href="<?php echo esc_url( $cleaning_cat ? get_term_link( $cleaning_cat ) : $shop_url ); ?>">عرض الكل</a>
+				<span class="spotlight__eyebrow"><?php echo esc_html( $sp_cfg['eyebrow'] ); ?></span>
+				<h2 class="spotlight__title"><?php echo esc_html( $sp_cfg['title'] ); ?></h2>
+				<p><?php echo esc_html( $sp_cfg['desc'] ); ?></p>
+				<a class="btn btn--light btn--sm" href="<?php echo esc_url( $sp_url ); ?>"><?php echo esc_html( $sp_cfg['btn_text'] ?: 'عرض الكل' ); ?></a>
 				<div class="spotlight__stack" aria-hidden="true">
-					<?php foreach ( array_slice( $cleaning_products, 0, 3 ) as $cp ) : ?>
+					<?php foreach ( array_slice( $sp_products, 0, 3 ) as $cp ) : ?>
 						<?php $cimg = $cp->get_image_id() ? wp_get_attachment_image_url( $cp->get_image_id(), 'thumbnail' ) : wc_placeholder_img_src( 'thumbnail' ); ?>
 						<img src="<?php echo esc_url( $cimg ); ?>" alt="" width="92" height="92" loading="lazy">
 					<?php endforeach; ?>
@@ -300,7 +306,7 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 
 			<div class="rail spotlight__rail">
 				<div class="rail__track">
-					<?php foreach ( $cleaning_products as $cp ) : ?>
+					<?php foreach ( $sp_products as $cp ) : ?>
 						<div class="rail__item">
 							<?php abou_nakhra_render_product_card( $cp ); ?>
 						</div>
@@ -313,49 +319,39 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 	</div>
 </section>
 
-<!-- 6. 3-UP CATEGORY PROMO TILES -->
+<!-- 6. 3-UP CATEGORY PROMO TILES ("رتّب بيتك بذكاء" & Sibling Cards) -->
+<?php
+$tiles = array_values(
+	array_filter(
+		(array) ( $hp['tiles'] ?? array() ),
+		static fn( $tl ) => is_array( $tl ) && ( ! isset( $tl['enabled'] ) || ! empty( $tl['enabled'] ) )
+	)
+);
+if ( ! empty( $tiles ) ) :
+?>
 <section class="section section--tight reveal">
 	<div class="container">
 		<div class="rail rail--tiles">
 			<div class="rail__track">
-				<?php
-				$tiles = array(
-					array(
-						'cls'   => '',
-						'tag'   => 'التخزين',
-						'title' => 'رتّب بيتك بذكاء',
-						'url'   => get_term_link( 'storage-furniture', 'product_cat' ),
-						'img'   => $pick_img( 'storage-furniture', 4 ),
-					),
-					array(
-						'cls'   => 'tile--cream',
-						'tag'   => 'التقديم والديكور',
-						'title' => 'سفرة تفرّح ضيوفك',
-						'url'   => get_term_link( 'serving-decor', 'product_cat' ),
-						'img'   => $pick_img( 'serving-decor', 1 ),
-					),
-					array(
-						'cls'   => 'tile--dark',
-						'tag'   => 'أواني الطهي',
-						'title' => 'أطقم حلل تكمّل مطبخك',
-						'url'   => get_term_link( 'cookware', 'product_cat' ),
-						'img'   => $pick_img( 'cookware', 3 ),
-					),
-				);
-				foreach ( $tiles as $tl ) :
-					$turl = is_wp_error( $tl['url'] ) ? $shop_url : $tl['url'];
+				<?php foreach ( $tiles as $ti => $tl ) : ?>
+					<?php
+					$t_cat = (string) ( $tl['cat_slug'] ?? '' );
+					$turl  = $resolve_link( $t_cat, (string) ( $tl['custom_url'] ?? '' ) );
+					$timg  = ! empty( $tl['image_id'] )
+						? (string) wp_get_attachment_image_url( (int) $tl['image_id'], 'medium' )
+						: $pick_img( $t_cat, $ti + 1 );
 					?>
 					<div class="rail__item">
-						<a class="tile <?php echo esc_attr( $tl['cls'] ); ?>" href="<?php echo esc_url( $turl ); ?>">
+						<a class="tile <?php echo esc_attr( (string) ( $tl['tone'] ?? '' ) ); ?>" href="<?php echo esc_url( $turl ); ?>">
 							<div class="tile__copy">
 								<span class="tile__tag"><?php echo esc_html( $tl['tag'] ); ?></span>
 								<h3 class="tile__title"><?php echo esc_html( $tl['title'] ); ?></h3>
 								<span class="tile__cta">
-									<span>تصفح الآن</span>
+									<span><?php echo esc_html( $tl['cta_text'] ?: 'تصفح الآن' ); ?></span>
 									<?php echo abou_nakhra_svg_icon( 'arrow-l', 15 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 								</span>
 							</div>
-							<img class="tile__img" src="<?php echo esc_url( $tl['img'] ); ?>" alt="" width="240" height="190" loading="lazy">
+							<img class="tile__img" src="<?php echo esc_url( $timg ); ?>" alt="" width="240" height="190" loading="lazy">
 						</a>
 					</div>
 				<?php endforeach; ?>
@@ -363,14 +359,15 @@ $pick_img = static function ( string $cat_slug, int $fallback_idx = 0 ) use ( $b
 		</div>
 	</div>
 </section>
+<?php endif; ?>
 
 <!-- 7. NEW ARRIVALS RAIL -->
 <section class="section reveal">
 	<div class="container">
 		<div class="section-head">
 			<div>
-				<h2 class="section-title"><span class="spark" aria-hidden="true"></span><span>وصل حديثًا</span></h2>
-				<p class="section-text">أحدث ما أضفناه للسنتر</p>
+				<h2 class="section-title"><span class="spark" aria-hidden="true"></span><span><?php echo esc_html( $new_cfg['title'] ?: 'وصل حديثًا' ); ?></span></h2>
+				<p class="section-text"><?php echo esc_html( $new_cfg['subtitle'] ); ?></p>
 			</div>
 			<a class="link-arrow" href="<?php echo esc_url( add_query_arg( 'orderby', 'date', $shop_url ) ); ?>">
 				<span>عرض الكل</span>

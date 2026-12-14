@@ -12,10 +12,15 @@ class Abou_Nakhra_Admin {
 
 	public static function init(): void {
 		add_action( 'admin_menu', array( __CLASS__, 'register_menus' ) );
+		add_action( 'admin_menu', array( __CLASS__, 'simplify_wp_admin' ), 999 );
+		add_action( 'load-index.php', array( __CLASS__, 'redirect_wp_dashboard_to_overview' ) );
+		add_action( 'wp_dashboard_setup', array( __CLASS__, 'clean_wp_dashboard_widgets' ), 99 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ) );
 		add_action( 'admin_post_an_save_settings', array( __CLASS__, 'handle_save_settings' ) );
 		add_action( 'admin_post_an_save_shipping', array( __CLASS__, 'handle_save_shipping' ) );
+		add_action( 'admin_post_an_create_product_quick', array( __CLASS__, 'handle_create_product_quick' ) );
 		add_action( 'admin_post_an_quick_product_update', array( __CLASS__, 'handle_quick_product_update' ) );
+		add_action( 'admin_post_an_delete_product_quick', array( __CLASS__, 'handle_delete_product_quick' ) );
 		add_action( 'admin_post_an_quick_order_status', array( __CLASS__, 'handle_quick_order_status' ) );
 		add_action( 'admin_post_an_upload_csv_job', array( __CLASS__, 'handle_upload_csv_job' ) );
 	}
@@ -33,8 +38,8 @@ class Abou_Nakhra_Admin {
 
 		add_submenu_page(
 			'abou-nakhra-dashboard',
-			'لوحة المتابعة',
-			'لوحة المتابعة',
+			'النظرة العامة — سنتر أبو نخرة',
+			'النظرة العامة',
 			'abou_view_dashboard',
 			'abou-nakhra-dashboard',
 			array( __CLASS__, 'render_dashboard_page' )
@@ -51,26 +56,8 @@ class Abou_Nakhra_Admin {
 
 		add_submenu_page(
 			'abou-nakhra-dashboard',
-			'استيراد وتصدير CSV/Excel',
-			'استيراد وتصدير CSV',
-			'abou_import_export',
-			'abou-nakhra-csv',
-			array( __CLASS__, 'render_csv_page' )
-		);
-
-		add_submenu_page(
-			'abou-nakhra-dashboard',
-			'سجل حركات المخزون',
-			'سجل حركات المخزون',
-			'abou_manage_inventory',
-			'abou-nakhra-ledger',
-			array( __CLASS__, 'render_ledger_page' )
-		);
-
-		add_submenu_page(
-			'abou-nakhra-dashboard',
 			'إدارة الطلبات والفواتير',
-			'إدارة الطلبات',
+			'الطلبات',
 			'abou_manage_orders',
 			'abou-nakhra-orders',
 			array( __CLASS__, 'render_orders_page' )
@@ -79,7 +66,7 @@ class Abou_Nakhra_Admin {
 		add_submenu_page(
 			'abou-nakhra-dashboard',
 			'مناطق الشحن والاستلام',
-			'مناطق الشحن',
+			'الشحن',
 			'abou_manage_shipping',
 			'abou-nakhra-shipping',
 			array( __CLASS__, 'render_shipping_page' )
@@ -87,11 +74,81 @@ class Abou_Nakhra_Admin {
 
 		add_submenu_page(
 			'abou-nakhra-dashboard',
+			'استيراد وتصدير CSV/Excel',
+			'استيراد CSV',
+			'abou_import_export',
+			'abou-nakhra-csv',
+			array( __CLASS__, 'render_csv_page' )
+		);
+
+		add_submenu_page(
+			'abou-nakhra-dashboard',
+			'سجل حركات المخزون',
+			'سجل المخزون',
+			'abou_manage_inventory',
+			'abou-nakhra-ledger',
+			array( __CLASS__, 'render_ledger_page' )
+		);
+
+		add_submenu_page(
+			'abou-nakhra-dashboard',
 			'إعدادات المتجر والدفع',
-			'إعدادات المتجر',
+			'الإعدادات',
 			'abou_manage_settings',
 			'abou-nakhra-settings',
 			array( __CLASS__, 'render_settings_page' )
+		);
+	}
+
+	/**
+	 * Hide unused WordPress & WooCommerce clutter menus to keep the store panel simple.
+	 */
+	public static function simplify_wp_admin(): void {
+		if ( ! current_user_can( 'abou_view_dashboard' ) ) {
+			return;
+		}
+		remove_menu_page( 'edit.php' );
+		remove_menu_page( 'edit-comments.php' );
+		remove_menu_page( 'woocommerce-marketing' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			remove_menu_page( 'tools.php' );
+		}
+	}
+
+	/**
+	 * Land store staff directly on the clean Arabic Overview instead of raw WP Dashboard.
+	 */
+	public static function redirect_wp_dashboard_to_overview(): void {
+		if ( wp_doing_ajax() || ! current_user_can( 'abou_view_dashboard' ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! empty( $_GET['wp_dash'] ) ) {
+			return;
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=abou-nakhra-dashboard' ) );
+		exit;
+	}
+
+	/**
+	 * Keep optional WP Dashboard clean if accessed explicitly with ?wp_dash=1.
+	 */
+	public static function clean_wp_dashboard_widgets(): void {
+		if ( ! current_user_can( 'abou_view_dashboard' ) ) {
+			return;
+		}
+		remove_meta_box( 'dashboard_quick_press', 'dashboard', 'side' );
+		remove_meta_box( 'dashboard_primary', 'dashboard', 'side' );
+		remove_meta_box( 'dashboard_right_now', 'dashboard', 'normal' );
+		remove_meta_box( 'dashboard_activity', 'dashboard', 'normal' );
+		remove_meta_box( 'dashboard_site_health', 'dashboard', 'normal' );
+		wp_add_dashboard_widget(
+			'an_dashboard_shortcut',
+			'لوحة تحكم سنتر أبو نخرة المختصرة',
+			static function () {
+				echo '<p>إدارة المنتجات والطلبات والشحن أصبحت متاحة مباشرة من النظرة العامة المبسطة.</p>';
+				echo '<p><a class="button button-primary button-hero" href="' . esc_url( admin_url( 'admin.php?page=abou-nakhra-dashboard' ) ) . '">فتح النظرة العامة وإدارة المنتجات</a></p>';
+			}
 		);
 	}
 
@@ -112,13 +169,53 @@ class Abou_Nakhra_Admin {
 	}
 
 	private static function page_header( string $title, string $subtitle = '' ): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$current_page = sanitize_key( wp_unslash( $_GET['page'] ?? 'abou-nakhra-dashboard' ) );
+		$current_tab  = sanitize_key( wp_unslash( $_GET['tab'] ?? 'products' ) );
+		$nav_items    = array(
+			array( 'slug' => 'abou-nakhra-dashboard', 'tab' => 'products', 'label' => 'النظرة العامة', 'cap' => 'abou_view_dashboard' ),
+			array( 'slug' => 'abou-nakhra-dashboard', 'tab' => 'categories', 'label' => 'الأقسام والترتيب', 'cap' => 'abou_manage_inventory' ),
+			array( 'slug' => 'abou-nakhra-dashboard', 'tab' => 'hero', 'label' => 'تخصيص الرئيسية', 'cap' => 'abou_manage_settings' ),
+			array( 'slug' => 'abou-nakhra-inventory', 'tab' => '', 'label' => 'المنتجات والمخزون', 'cap' => 'abou_manage_inventory' ),
+			array( 'slug' => 'abou-nakhra-orders', 'tab' => '', 'label' => 'الطلبات', 'cap' => 'abou_manage_orders' ),
+			array( 'slug' => 'abou-nakhra-shipping', 'tab' => '', 'label' => 'الشحن', 'cap' => 'abou_manage_shipping' ),
+			array( 'slug' => 'abou-nakhra-csv', 'tab' => '', 'label' => 'استيراد CSV', 'cap' => 'abou_import_export' ),
+			array( 'slug' => 'abou-nakhra-ledger', 'tab' => '', 'label' => 'سجل المخزون', 'cap' => 'abou_manage_inventory' ),
+			array( 'slug' => 'abou-nakhra-settings', 'tab' => '', 'label' => 'الإعدادات', 'cap' => 'abou_manage_settings' ),
+		);
+
 		echo '<div class="wrap an-admin-wrap" dir="rtl">';
 		echo '<div class="an-admin-head">';
-		echo '<div><h1>' . esc_html( $title ) . '</h1>';
+		echo '<div class="an-admin-head__row"><div><h1>' . esc_html( $title ) . '</h1>';
 		if ( $subtitle ) {
 			echo '<p class="an-admin-sub">' . esc_html( $subtitle ) . '</p>';
 		}
-		echo '</div></div>';
+		echo '</div>';
+		echo '<a class="an-store-btn" href="' . esc_url( home_url( '/' ) ) . '" target="_blank" rel="noopener">عرض المتجر ↗</a>';
+		echo '</div>';
+		echo '<nav class="an-top-nav" aria-label="تنقل سنتر أبو نخرة">';
+		foreach ( $nav_items as $item ) {
+			if ( ! current_user_can( $item['cap'] ) ) {
+				continue;
+			}
+			$url      = admin_url( 'admin.php?page=' . $item['slug'] );
+			$is_match = ( $current_page === $item['slug'] );
+			if ( '' !== $item['tab'] ) {
+				$url = add_query_arg( 'tab', $item['tab'], $url );
+				if ( 'abou-nakhra-dashboard' === $current_page ) {
+					if ( 'hero' === $item['tab'] ) {
+						$is_match = in_array( $current_tab, array( 'hero', 'carousels', 'spotlight', 'tiles' ), true );
+					} else {
+						$is_match = ( $current_tab === $item['tab'] );
+					}
+				}
+			}
+			$active = $is_match ? ' is-active' : '';
+			echo '<a class="an-top-tab' . esc_attr( $active ) . '" href="' . esc_url( $url ) . '">' . esc_html( $item['label'] ) . '</a>';
+		}
+		echo '</nav>';
+		echo '</div>';
+
 		if ( ! empty( $_GET['an_notice'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$msg = sanitize_text_field( wp_unslash( $_GET['an_notice'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
@@ -131,6 +228,172 @@ class Abou_Nakhra_Admin {
 
 	private static function page_footer(): void {
 		echo '</div>';
+	}
+
+	private static function get_all_product_categories(): array {
+		return Abou_Nakhra_Homepage_Settings::get_ordered_categories( false, false );
+	}
+
+	private static function render_quick_add_product_panel( array $all_cats ): void {
+		?>
+		<div class="an-card an-quick-add" id="an-quick-add-box" style="margin-bottom:18px;">
+			<div class="an-card-head">
+				<div>
+					<h2>+ إضافة منتج جديد من النظرة العامة</h2>
+					<p class="description">أضف منتجاً جديداً مباشرة باسمه وقسمه وسعره وصورته بدون مغادرة هذه الشاشة.</p>
+				</div>
+				<button type="button" class="button" id="an-toggle-add-form" aria-expanded="true">إخفاء / إظهار النموذج</button>
+			</div>
+			<form id="an-quick-add-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
+				<?php wp_nonce_field( 'an_create_product_quick' ); ?>
+				<input type="hidden" name="action" value="an_create_product_quick">
+				<div class="an-form-grid">
+					<p>
+						<label for="an-new-name"><strong>اسم المنتج *</strong></label><br>
+						<input id="an-new-name" type="text" name="product_name" class="regular-text" required placeholder="مثال: طقم حلل جرانيت تركي" style="width:100%;">
+					</p>
+					<p>
+						<label for="an-new-cat"><strong>القسم *</strong></label><br>
+						<select id="an-new-cat" name="product_cat" required style="width:100%;">
+							<option value="">اختر القسم...</option>
+							<?php foreach ( $all_cats as $cat ) : ?>
+								<option value="<?php echo esc_attr( (string) $cat->term_id ); ?>"><?php echo esc_html( ( $cat->parent ? '↳ ' : '' ) . $cat->name ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</p>
+					<p>
+						<label for="an-new-price"><strong>السعر الأساسي (ج.م) *</strong></label><br>
+						<input id="an-new-price" type="number" step="0.01" min="0.01" name="regular_price" required placeholder="450" style="width:100%;">
+					</p>
+					<p>
+						<label for="an-new-sale"><strong>سعر العرض (اختياري)</strong></label><br>
+						<input id="an-new-sale" type="number" step="0.01" min="0" name="sale_price" placeholder="اتركه فارغاً بدون خصم" style="width:100%;">
+					</p>
+					<p>
+						<label for="an-new-stock"><strong>الكمية بالمخزون</strong></label><br>
+						<input id="an-new-stock" type="number" step="1" min="0" name="stock_qty" value="10" style="width:100%;">
+					</p>
+					<p>
+						<label for="an-new-sku"><strong>كود المنتج SKU (اختياري)</strong></label><br>
+						<input id="an-new-sku" type="text" name="sku" dir="ltr" placeholder="يتولد تلقائياً لو فارغاً" style="width:100%;">
+					</p>
+					<p>
+						<label for="an-new-status"><strong>الحالة</strong></label><br>
+						<select id="an-new-status" name="post_status" style="width:100%;">
+							<option value="publish">منشور بالموقع</option>
+							<option value="draft">مخفي (مسودة)</option>
+						</select>
+					</p>
+					<p>
+						<label for="an-new-image"><strong>صورة المنتج (اختياري)</strong></label><br>
+						<input id="an-new-image" type="file" name="product_image" accept="image/jpeg,image/png,image/webp,image/gif" style="width:100%;">
+					</p>
+				</div>
+				<p style="margin:6px 0 12px;">
+					<label for="an-new-desc"><strong>وصف مختصر (اختياري)</strong></label><br>
+					<input id="an-new-desc" type="text" name="short_description" class="large-text" placeholder="وصف سريع يظهر داخل صفحة المنتج">
+				</p>
+				<div>
+					<button type="submit" class="button button-primary button-large">+ إضافة ونشر المنتج الآن</button>
+				</div>
+			</form>
+		</div>
+		<?php
+	}
+
+	private static function render_quick_products_table( array $posts, string $redirect_page, array $all_cats ): void {
+		?>
+		<div class="an-table-scroll">
+			<table class="widefat striped an-products-table">
+				<thead>
+					<tr>
+						<th>المنتج والاسم</th>
+						<th>القسم</th>
+						<th>الحالة</th>
+						<th>السعر الأساسي</th>
+						<th>سعر العرض</th>
+						<th>الكمية</th>
+						<th>إجراءات (تعديل / إزالة)</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $posts ) ) : ?>
+						<tr><td colspan="7">لا توجد منتجات مطابقة.</td></tr>
+					<?php else : ?>
+						<?php foreach ( $posts as $post ) : ?>
+							<?php
+							$prod = wc_get_product( $post->ID );
+							if ( ! $prod ) {
+								continue;
+							}
+							$pid       = $prod->get_id();
+							$cat_ids   = $prod->get_category_ids();
+							$prim_cat  = ! empty( $cat_ids ) ? (int) $cat_ids[0] : 0;
+							$thumb_id  = $prod->get_image_id();
+							$thumb_url = $thumb_id ? wp_get_attachment_image_url( $thumb_id, 'thumbnail' ) : wc_placeholder_img_src( 'thumbnail' );
+							$upd_form  = 'an-row-form-' . $pid;
+							?>
+							<tr>
+								<td>
+									<form id="<?php echo esc_attr( $upd_form ); ?>" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0;">
+										<?php wp_nonce_field( 'an_quick_product_' . $pid ); ?>
+										<input type="hidden" name="action" value="an_quick_product_update">
+										<input type="hidden" name="product_id" value="<?php echo esc_attr( (string) $pid ); ?>">
+										<input type="hidden" name="redirect_page" value="<?php echo esc_attr( $redirect_page ); ?>">
+										<input type="hidden" name="orig_product_cat" value="<?php echo esc_attr( (string) $prim_cat ); ?>">
+									</form>
+									<div class="an-prod-cell">
+										<img src="<?php echo esc_url( (string) $thumb_url ); ?>" alt="" width="40" height="40" class="an-prod-thumb">
+										<div style="flex:1;min-width:170px;">
+											<input type="text" form="<?php echo esc_attr( $upd_form ); ?>" name="product_name" value="<?php echo esc_attr( $prod->get_name() ); ?>" class="an-inline-name" required>
+											<div class="description" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:3px;">
+												<code><?php echo esc_html( $prod->get_sku() ?: 'بدون SKU' ); ?></code>
+												<a href="<?php echo esc_url( get_permalink( $pid ) ); ?>" target="_blank" rel="noopener">عرض بالموقع</a>
+												<a href="<?php echo esc_url( get_edit_post_link( $pid ) ); ?>">تعديل متقدم</a>
+											</div>
+										</div>
+									</div>
+								</td>
+								<td>
+									<select form="<?php echo esc_attr( $upd_form ); ?>" name="product_cat" style="max-width:160px;">
+										<option value="0">— بدون قسم —</option>
+										<?php foreach ( $all_cats as $cat ) : ?>
+											<option value="<?php echo esc_attr( (string) $cat->term_id ); ?>" <?php selected( $prim_cat, (int) $cat->term_id ); ?>><?php echo esc_html( ( $cat->parent ? '↳ ' : '' ) . $cat->name ); ?></option>
+										<?php endforeach; ?>
+									</select>
+								</td>
+								<td>
+									<select form="<?php echo esc_attr( $upd_form ); ?>" name="post_status">
+										<option value="publish" <?php selected( $prod->get_status(), 'publish' ); ?>>منشور</option>
+										<option value="draft" <?php selected( $prod->get_status(), 'draft' ); ?>>مخفي</option>
+									</select>
+								</td>
+								<?php if ( $prod->is_type( 'variable' ) ) : ?>
+									<td colspan="3"><span class="description">منتج متعدد الخيارات — <a href="<?php echo esc_url( get_edit_post_link( $pid ) ); ?>">تعديل أسعار وكميات الخيارات</a></span></td>
+								<?php else : ?>
+									<td><input form="<?php echo esc_attr( $upd_form ); ?>" type="number" step="0.01" min="0" name="regular_price" value="<?php echo esc_attr( (string) $prod->get_regular_price() ); ?>" style="width:86px;"></td>
+									<td><input form="<?php echo esc_attr( $upd_form ); ?>" type="number" step="0.01" min="0" name="sale_price" value="<?php echo esc_attr( (string) $prod->get_sale_price() ); ?>" style="width:82px;"></td>
+									<td><input form="<?php echo esc_attr( $upd_form ); ?>" type="number" step="1" min="0" name="stock_qty" value="<?php echo esc_attr( (string) ( $prod->managing_stock() ? $prod->get_stock_quantity() : 0 ) ); ?>" style="width:68px;"></td>
+								<?php endif; ?>
+								<td>
+									<div class="an-row-actions">
+										<button form="<?php echo esc_attr( $upd_form ); ?>" type="submit" class="button button-primary">حفظ</button>
+										<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0;display:inline;" onsubmit="return confirm('هل أنت متأكد من إزالة المنتج من المتجر؟');">
+											<?php wp_nonce_field( 'an_delete_product_' . $pid ); ?>
+											<input type="hidden" name="action" value="an_delete_product_quick">
+											<input type="hidden" name="product_id" value="<?php echo esc_attr( (string) $pid ); ?>">
+											<input type="hidden" name="redirect_page" value="<?php echo esc_attr( $redirect_page ); ?>">
+											<button type="submit" class="button an-btn-danger">إزالة</button>
+										</form>
+									</div>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php
 	}
 
 	public static function render_dashboard_page(): void {
@@ -168,10 +431,10 @@ class Abou_Nakhra_Admin {
 			}
 		}
 
-		$low_stock = Abou_Nakhra_Inventory::get_low_stock_products( 20 );
+		$low_stock = Abou_Nakhra_Inventory::get_low_stock_products( 15 );
 		$best      = wc_get_products(
 			array(
-				'limit'    => 8,
+				'limit'    => 6,
 				'status'   => 'publish',
 				'orderby'  => 'meta_value_num',
 				'meta_key' => 'total_sales',
@@ -179,7 +442,39 @@ class Abou_Nakhra_Admin {
 			)
 		);
 
-		self::page_header( 'لوحة متابعة سنتر أبو نخرة', 'ملخص المبيعات، الطلبات، تنبيهات المخزون، والمنتجات الأكثر طلباً.' );
+		$all_cats    = self::get_all_product_categories();
+		$dash_search = isset( $_GET['dash_s'] ) ? sanitize_text_field( wp_unslash( $_GET['dash_s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$dash_cat    = isset( $_GET['dash_cat'] ) ? absint( $_GET['dash_cat'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$dash_paged  = max( 1, absint( $_GET['dash_paged'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$allowed_tabs = array( 'products', 'categories', 'hero', 'carousels', 'spotlight', 'tiles' );
+		$active_tab   = sanitize_key( wp_unslash( $_GET['tab'] ?? 'products' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! in_array( $active_tab, $allowed_tabs, true ) ) {
+			$active_tab = 'products';
+		}
+
+		$prod_args = array(
+			'post_type'      => 'product',
+			'post_status'    => array( 'publish', 'draft', 'private' ),
+			'posts_per_page' => 15,
+			'paged'          => $dash_paged,
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		);
+		if ( '' !== $dash_search ) {
+			$prod_args['s'] = $dash_search;
+		}
+		if ( $dash_cat > 0 ) {
+			$prod_args['tax_query'] = array(
+				array(
+					'taxonomy' => 'product_cat',
+					'field'    => 'term_id',
+					'terms'    => $dash_cat,
+				),
+			);
+		}
+		$prod_query = ( 'products' === $active_tab && current_user_can( 'abou_manage_inventory' ) ) ? new WP_Query( $prod_args ) : null;
+
+		self::page_header( 'لوحة متابعة سنتر أبو نخرة (النظرة العامة)', 'مركز التحكم السريع: إدارة المنتجات، الأقسام وترتيبها، الهيرو، الكاروسيلات، وبطاقات الصفحة الرئيسية من مكان واحد.' );
 		?>
 		<div class="an-kpi-grid">
 			<div class="an-kpi-card">
@@ -191,7 +486,7 @@ class Abou_Nakhra_Admin {
 				<strong class="an-kpi-val"><?php echo esc_html( (string) $total_orders ); ?></strong>
 			</div>
 			<div class="an-kpi-card an-kpi-warn">
-				<span class="an-kpi-label">طلبات جديدة / بانتظار التأكيد</span>
+				<span class="an-kpi-label">طلبات بانتظار التأكيد</span>
 				<strong class="an-kpi-val"><?php echo esc_html( (string) $new_orders ); ?></strong>
 			</div>
 			<div class="an-kpi-card">
@@ -204,6 +499,146 @@ class Abou_Nakhra_Admin {
 			</div>
 		</div>
 
+		<?php
+		$hub_buttons = array(
+			array(
+				'tab'   => 'products',
+				'cap'   => 'abou_manage_inventory',
+				'icon'  => 'dashicons-products',
+				'title' => 'إضافة وتعديل منتج',
+				'desc'  => 'إضافة صنف، تعديل السعر والكمية، أو إزالة منتج',
+			),
+			array(
+				'tab'   => 'categories',
+				'cap'   => 'abou_manage_inventory',
+				'icon'  => 'dashicons-category',
+				'title' => 'إضافة وتعديل وترتيب الأقسام',
+				'desc'  => 'تحديد الأول والثاني والثالث في «تسوّق حسب القسم»',
+			),
+			array(
+				'tab'   => 'hero',
+				'cap'   => 'abou_manage_settings',
+				'icon'  => 'dashicons-format-image',
+				'title' => 'تعديل الهيرو سيكشن',
+				'desc'  => 'العنوان الرئيسي والأزرار وصور البانر بالرئيسية',
+			),
+			array(
+				'tab'   => 'carousels',
+				'cap'   => 'abou_manage_settings',
+				'icon'  => 'dashicons-slides',
+				'title' => 'تعديل الكاروسيلات',
+				'desc'  => 'كاروسيل العروض بعد الأكثر طلباً + شرائح المنتجات',
+			),
+			array(
+				'tab'   => 'spotlight',
+				'cap'   => 'abou_manage_settings',
+				'icon'  => 'dashicons-screenoptions',
+				'title' => 'تعديل كارت نظافة البيت',
+				'desc'  => 'بيانات الكارت والمنتجات التي تظهر قصاده',
+			),
+			array(
+				'tab'   => 'tiles',
+				'cap'   => 'abou_manage_settings',
+				'icon'  => 'dashicons-grid-view',
+				'title' => 'تعديل «رتّب بيتك بذكاء»',
+				'desc'  => 'تعديل رتّب بيتك بذكاء والبطاقتين معاها بالرئيسية',
+			),
+		);
+		?>
+		<div class="an-action-hub" role="navigation" aria-label="أزرار التحكم السريعة بالنظرة العامة">
+			<?php foreach ( $hub_buttons as $btn ) : ?>
+				<?php if ( ! current_user_can( $btn['cap'] ) ) continue; ?>
+				<a
+					class="an-hub-btn <?php echo $active_tab === $btn['tab'] ? 'is-active' : ''; ?>"
+					href="<?php echo esc_url( admin_url( 'admin.php?page=abou-nakhra-dashboard&tab=' . $btn['tab'] ) ); ?>"
+				>
+					<span class="dashicons <?php echo esc_attr( $btn['icon'] ); ?>" aria-hidden="true"></span>
+					<span class="an-hub-btn__text">
+						<strong><?php echo esc_html( $btn['title'] ); ?></strong>
+						<small><?php echo esc_html( $btn['desc'] ); ?></small>
+					</span>
+				</a>
+			<?php endforeach; ?>
+			<?php if ( current_user_can( 'abou_manage_orders' ) ) : ?>
+				<a class="an-hub-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=abou-nakhra-orders' ) ); ?>">
+					<span class="dashicons dashicons-cart" aria-hidden="true"></span>
+					<span class="an-hub-btn__text">
+						<strong>إدارة الطلبات والفواتير</strong>
+						<small>متابعة طلبات الموقع وواتساب وتغيير الحالات</small>
+					</span>
+				</a>
+			<?php endif; ?>
+		</div>
+
+		<?php
+		if ( 'categories' === $active_tab && current_user_can( 'abou_manage_inventory' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_categories_panel();
+		} elseif ( 'hero' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_hero_panel();
+		} elseif ( 'carousels' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_carousels_panel();
+		} elseif ( 'spotlight' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_spotlight_panel();
+		} elseif ( 'tiles' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_tiles_panel();
+		} elseif ( current_user_can( 'abou_manage_inventory' ) ) {
+			self::render_quick_add_product_panel( $all_cats );
+			?>
+			<div class="an-card" style="margin-bottom:18px;">
+				<div class="an-toolbar">
+					<div>
+						<h2 style="margin-bottom:4px;">إدارة المنتجات السريعة (تعديل / إزالة)</h2>
+						<span class="description">عدّل الاسم أو القسم أو السعر أو الكمية واحفظ فوراً، أو أزل المنتج بضغطة واحدة.</span>
+					</div>
+					<form method="get" class="an-inline-form">
+						<input type="hidden" name="page" value="abou-nakhra-dashboard">
+						<input type="hidden" name="tab" value="products">
+						<input type="search" name="dash_s" value="<?php echo esc_attr( $dash_search ); ?>" placeholder="ابحث عن منتج...">
+						<select name="dash_cat">
+							<option value="0">كل الأقسام</option>
+							<?php foreach ( $all_cats as $cat ) : ?>
+								<option value="<?php echo esc_attr( (string) $cat->term_id ); ?>" <?php selected( $dash_cat, (int) $cat->term_id ); ?>><?php echo esc_html( $cat->name . ' (' . $cat->count . ')' ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<button type="submit" class="button">بحث / تصفية</button>
+						<?php if ( '' !== $dash_search || $dash_cat > 0 ) : ?>
+							<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=abou-nakhra-dashboard&tab=products' ) ); ?>">الكل</a>
+						<?php endif; ?>
+					</form>
+				</div>
+
+				<?php
+				self::render_quick_products_table(
+					$prod_query ? $prod_query->posts : array(),
+					'dashboard',
+					$all_cats
+				);
+				?>
+
+				<?php if ( $prod_query && $prod_query->max_num_pages > 1 ) : ?>
+					<div class="tablenav bottom" style="margin-top:12px;">
+						<div class="tablenav-pages">
+							<?php
+							echo wp_kses_post(
+								paginate_links(
+									array(
+										'base'    => add_query_arg( 'dash_paged', '%#%' ),
+										'format'  => '',
+										'current' => $dash_paged,
+										'total'   => $prod_query->max_num_pages,
+									)
+								) ?: ''
+							);
+							?>
+						</div>
+					</div>
+				<?php endif; ?>
+			</div>
+			<?php
+		}
+		?>
+
+		<?php if ( 'products' === $active_tab ) : ?>
 		<div class="an-admin-cols">
 			<div class="an-card">
 				<h2>المنتجات الأكثر مبيعاً</h2>
@@ -248,6 +683,7 @@ class Abou_Nakhra_Admin {
 				</table>
 			</div>
 		</div>
+		<?php endif; ?>
 		<?php
 		self::page_footer();
 	}
@@ -288,9 +724,11 @@ class Abou_Nakhra_Admin {
 			);
 		}
 
-		$query = new WP_Query( $args );
+		$query    = new WP_Query( $args );
+		$all_cats = self::get_all_product_categories();
 
-		self::page_header( 'إدارة المنتجات والمخزون', 'تعديل سريع للأسعار، الكميات مع تسجيل سبب التعديل، وإظهار/إخفاء المنتجات.' );
+		self::page_header( 'إدارة المنتجات والمخزون', 'إضافة سريعة وتعديل الأسعار والأقسام والكميات أو إزالة المنتجات.' );
+		self::render_quick_add_product_panel( $all_cats );
 		?>
 		<div class="an-card">
 			<div class="an-toolbar">
@@ -305,64 +743,107 @@ class Abou_Nakhra_Admin {
 					<button type="submit" class="button button-primary">تصفية</button>
 				</form>
 				<div>
-					<a href="<?php echo esc_url( admin_url( 'post-new.php?post_type=product' ) ); ?>" class="button button-primary">+ إضافة منتج جديد</a>
+					<a href="<?php echo esc_url( admin_url( 'post-new.php?post_type=product' ) ); ?>" class="button">+ محرر WooCommerce المتقدم</a>
 				</div>
 			</div>
 
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th>SKU</th>
-						<th>المنتج</th>
-						<th>الحالة</th>
-						<th>السعر الأساسي</th>
-						<th>سعر العرض</th>
-						<th>الكمية</th>
-						<th>سبب التعديل</th>
-						<th>حفظ</th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php if ( empty( $query->posts ) ) : ?>
-						<tr><td colspan="8">لا توجد منتجات مطابقة.</td></tr>
-					<?php else : ?>
-						<?php foreach ( $query->posts as $post ) : ?>
-							<?php
-							$prod = wc_get_product( $post->ID );
-							if ( ! $prod ) {
-								continue;
-							}
-							?>
-							<tr>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-									<?php wp_nonce_field( 'an_quick_product_' . $prod->get_id() ); ?>
-									<input type="hidden" name="action" value="an_quick_product_update">
-									<input type="hidden" name="product_id" value="<?php echo esc_attr( (string) $prod->get_id() ); ?>">
-									<td><code><?php echo esc_html( $prod->get_sku() ?: '—' ); ?></code></td>
-									<td>
-										<strong><a href="<?php echo esc_url( get_edit_post_link( $prod->get_id() ) ); ?>"><?php echo esc_html( $prod->get_name() ); ?></a></strong>
-										<div class="description"><?php echo esc_html( $prod->is_type( 'variable' ) ? 'منتج متعدد الخيارات' : 'منتج بسيط' ); ?></div>
-									</td>
-									<td>
-										<select name="post_status">
-											<option value="publish" <?php selected( $prod->get_status(), 'publish' ); ?>>منشور</option>
-											<option value="draft" <?php selected( $prod->get_status(), 'draft' ); ?>>مخفي (مسودة)</option>
-										</select>
-									</td>
-									<td><input type="number" step="0.01" min="0" name="regular_price" value="<?php echo esc_attr( (string) $prod->get_regular_price() ); ?>" style="width:95px;"></td>
-									<td><input type="number" step="0.01" min="0" name="sale_price" value="<?php echo esc_attr( (string) $prod->get_sale_price() ); ?>" style="width:95px;"></td>
-									<td><input type="number" step="1" min="0" name="stock_qty" value="<?php echo esc_attr( (string) ( $prod->managing_stock() ? $prod->get_stock_quantity() : 0 ) ); ?>" style="width:75px;"></td>
-									<td><input type="text" name="reason" value="جرد / تحديث إداري" style="width:150px;"></td>
-									<td><button type="submit" class="button button-secondary">تحديث</button></td>
-								</form>
-							</tr>
-						<?php endforeach; ?>
-					<?php endif; ?>
-				</tbody>
-			</table>
+			<?php self::render_quick_products_table( $query->posts, 'inventory', $all_cats ); ?>
 		</div>
 		<?php
 		self::page_footer();
+	}
+
+	public static function handle_create_product_quick(): void {
+		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+			wp_die( 'غير مصرح.', 403 );
+		}
+		check_admin_referer( 'an_create_product_quick' );
+
+		$redirect_base = admin_url( 'admin.php?page=abou-nakhra-dashboard' );
+		$name          = sanitize_text_field( wp_unslash( $_POST['product_name'] ?? '' ) );
+		$cat_id        = absint( $_POST['product_cat'] ?? 0 );
+		$reg_price     = wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['regular_price'] ?? '' ) ) );
+		$sale_raw      = trim( sanitize_text_field( wp_unslash( $_POST['sale_price'] ?? '' ) ) );
+		$sale_price    = '' === $sale_raw ? '' : wc_format_decimal( $sale_raw );
+		$stock_qty     = max( 0, (int) ( $_POST['stock_qty'] ?? 0 ) );
+		$status        = in_array( $_POST['post_status'] ?? 'publish', array( 'publish', 'draft' ), true )
+			? sanitize_key( wp_unslash( $_POST['post_status'] ) )
+			: 'publish';
+		$short_desc    = sanitize_textarea_field( wp_unslash( $_POST['short_description'] ?? '' ) );
+		$sku           = trim( sanitize_text_field( wp_unslash( $_POST['sku'] ?? '' ) ) );
+
+		if ( '' === $name || (float) $reg_price <= 0 ) {
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'يرجى إدخال اسم المنتج وسعر أساسي أكبر من صفر.' ), $redirect_base ) );
+			exit;
+		}
+
+		if ( '' !== $sale_price && (float) $sale_price >= (float) $reg_price ) {
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' ), $redirect_base ) );
+			exit;
+		}
+
+		if ( '' === $sku ) {
+			do {
+				$sku = 'AN-' . strtoupper( substr( wp_generate_password( 6, false, false ), 0, 6 ) );
+			} while ( wc_get_product_id_by_sku( $sku ) > 0 );
+		} elseif ( wc_get_product_id_by_sku( $sku ) > 0 ) {
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'كود SKU المدخل مستخدم بالفعل لمنتج آخر.' ), $redirect_base ) );
+			exit;
+		}
+
+		try {
+			$product = new WC_Product_Simple();
+			$product->set_name( $name );
+			$product->set_status( $status );
+			$product->set_catalog_visibility( 'visible' );
+			$product->set_sku( $sku );
+			$product->set_regular_price( $reg_price );
+			if ( '' !== $sale_price ) {
+				$product->set_sale_price( $sale_price );
+			}
+			$product->set_short_description( $short_desc );
+			$product->set_manage_stock( true );
+			$product->set_stock_quantity( $stock_qty );
+			$product->set_stock_status( $stock_qty > 0 ? 'instock' : 'outofstock' );
+			if ( $cat_id > 0 && term_exists( $cat_id, 'product_cat' ) ) {
+				$product->set_category_ids( array( $cat_id ) );
+			}
+
+			$pid = (int) $product->save();
+
+			if ( $pid > 0 ) {
+				$att_id = Abou_Nakhra_Homepage_Settings::handle_image_upload( 'product_image', $pid );
+				if ( $att_id > 0 ) {
+					$product->set_image_id( $att_id );
+					$product->save();
+				}
+			}
+
+			Abou_Nakhra_Inventory::log_movement(
+				$pid,
+				0,
+				$sku,
+				0,
+				$stock_qty,
+				$stock_qty,
+				'إضافة منتج جديد',
+				'إضافة مباشرة من لوحة النظرة العامة',
+				0,
+				'quick_add'
+			);
+
+			wc_delete_product_transients( $pid );
+			if ( $cat_id > 0 ) {
+				clean_term_cache( $cat_id, 'product_cat' );
+				wp_update_term_count_now( array( $cat_id ), 'product_cat' );
+			}
+
+			wp_safe_redirect( add_query_arg( 'an_notice', rawurlencode( 'تمت إضافة المنتج "' . $name . '" بنجاح.' ), $redirect_base ) );
+			exit;
+		} catch ( \Throwable $e ) {
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'تعذر إضافة المنتج: ' . $e->getMessage() ), $redirect_base ) );
+			exit;
+		}
 	}
 
 	public static function handle_quick_product_update(): void {
@@ -372,10 +853,33 @@ class Abou_Nakhra_Admin {
 		$pid = absint( $_POST['product_id'] ?? 0 );
 		check_admin_referer( 'an_quick_product_' . $pid );
 
+		$target_page = ( 'dashboard' === ( $_POST['redirect_page'] ?? '' ) ) ? 'abou-nakhra-dashboard' : 'abou-nakhra-inventory';
+		$base_url    = admin_url( 'admin.php?page=' . $target_page );
+
 		$prod = wc_get_product( $pid );
 		if ( ! $prod ) {
-			wp_safe_redirect( admin_url( 'admin.php?page=abou-nakhra-inventory&an_error=' . rawurlencode( 'المنتج غير موجود.' ) ) );
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'المنتج غير موجود.' ), $base_url ) );
 			exit;
+		}
+
+		if ( isset( $_POST['product_name'] ) ) {
+			$new_name = sanitize_text_field( wp_unslash( $_POST['product_name'] ) );
+			if ( '' !== $new_name ) {
+				$prod->set_name( $new_name );
+			}
+		}
+
+		$old_cats = $prod->get_category_ids();
+		if ( isset( $_POST['product_cat'], $_POST['orig_product_cat'] ) ) {
+			$new_cat  = absint( $_POST['product_cat'] );
+			$orig_cat = absint( $_POST['orig_product_cat'] );
+			if ( $new_cat !== $orig_cat ) {
+				if ( $new_cat > 0 && term_exists( $new_cat, 'product_cat' ) ) {
+					$prod->set_category_ids( array( $new_cat ) );
+				} elseif ( 0 === $new_cat ) {
+					$prod->set_category_ids( array() );
+				}
+			}
 		}
 
 		$status = in_array( $_POST['post_status'] ?? 'publish', array( 'publish', 'draft' ), true ) ? sanitize_key( wp_unslash( $_POST['post_status'] ) ) : 'publish';
@@ -387,6 +891,10 @@ class Abou_Nakhra_Admin {
 			}
 			if ( isset( $_POST['sale_price'] ) ) {
 				$sale = trim( sanitize_text_field( wp_unslash( $_POST['sale_price'] ) ) );
+				if ( '' !== $sale && (float) $sale >= (float) $prod->get_regular_price() ) {
+					wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' ), $base_url ) );
+					exit;
+				}
 				$prod->set_sale_price( '' === $sale ? '' : wc_format_decimal( $sale ) );
 			}
 		}
@@ -394,11 +902,54 @@ class Abou_Nakhra_Admin {
 
 		if ( isset( $_POST['stock_qty'] ) && ! $prod->is_type( 'variable' ) ) {
 			$new_qty = max( 0, (int) $_POST['stock_qty'] );
-			$reason  = sanitize_text_field( wp_unslash( $_POST['reason'] ?? 'تحديث يدوي' ) );
-			Abou_Nakhra_Inventory::adjust_stock( $pid, $new_qty, $reason, 'تحديث من شاشة المنتجات السريعة', 'manual_adjustment' );
+			$reason  = sanitize_text_field( wp_unslash( $_POST['reason'] ?? 'تحديث سريع من لوحة التحكم' ) );
+			Abou_Nakhra_Inventory::adjust_stock( $pid, $new_qty, $reason, 'تحديث سريع للبيانات والمخزون', 'manual_adjustment' );
 		}
 
-		wp_safe_redirect( admin_url( 'admin.php?page=abou-nakhra-inventory&an_notice=' . rawurlencode( 'تم تحديث المنتج والمخزون بنجاح.' ) ) );
+		wc_delete_product_transients( $pid );
+		$touched_cats = array_values( array_unique( array_merge( $old_cats, $prod->get_category_ids() ) ) );
+		if ( ! empty( $touched_cats ) ) {
+			clean_term_cache( $touched_cats, 'product_cat' );
+			wp_update_term_count_now( $touched_cats, 'product_cat' );
+		}
+
+		wp_safe_redirect( add_query_arg( 'an_notice', rawurlencode( 'تم حفظ تعديلات المنتج "' . $prod->get_name() . '" بنجاح.' ), $base_url ) );
+		exit;
+	}
+
+	public static function handle_delete_product_quick(): void {
+		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+			wp_die( 'غير مصرح.', 403 );
+		}
+		$pid = absint( $_POST['product_id'] ?? 0 );
+		check_admin_referer( 'an_delete_product_' . $pid );
+
+		$target_page = ( 'dashboard' === ( $_POST['redirect_page'] ?? '' ) ) ? 'abou-nakhra-dashboard' : 'abou-nakhra-inventory';
+		$base_url    = admin_url( 'admin.php?page=' . $target_page );
+
+		$prod = wc_get_product( $pid );
+		if ( ! $prod ) {
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'المنتج غير موجود أو تمت إزالته مسبقاً.' ), $base_url ) );
+			exit;
+		}
+
+		$name     = $prod->get_name();
+		$old_cats = $prod->get_category_ids();
+
+		// Move to trash cleanly so storefront/categories/inventory drop it immediately while preserving audit integrity.
+		$prod->delete( false );
+		if ( 'trash' !== get_post_status( $pid ) ) {
+			wp_trash_post( $pid );
+		}
+
+		wc_delete_product_transients( $pid );
+		clean_post_cache( $pid );
+		if ( ! empty( $old_cats ) ) {
+			clean_term_cache( $old_cats, 'product_cat' );
+			wp_update_term_count_now( $old_cats, 'product_cat' );
+		}
+
+		wp_safe_redirect( add_query_arg( 'an_notice', rawurlencode( 'تمت إزالة المنتج "' . $name . '" من المتجر بنجاح.' ), $base_url ) );
 		exit;
 	}
 
@@ -818,6 +1369,8 @@ class Abou_Nakhra_Admin {
 							</select>
 						</td></tr>
 						<tr><th>رابط تليجرام</th><td><input type="url" class="regular-text" dir="ltr" name="telegram_url" value="<?php echo esc_attr( $s['telegram_url'] ); ?>"></td></tr>
+						<tr><th>شريط الإعلانات أعلى الصفحة</th><td><label><input type="checkbox" name="announcement_enabled" value="1" <?php checked( ! isset( $s['announcement_enabled'] ) || ! empty( $s['announcement_enabled'] ) ); ?>> إظهار الشريط في أعلى المتجر</label></td></tr>
+						<tr><th>نص شريط الإعلانات</th><td><input type="text" class="regular-text" name="announcement_text" value="<?php echo esc_attr( (string) ( $s['announcement_text'] ?? 'الشحن داخل أسوان فقط حالياً' ) ); ?>"></td></tr>
 						<tr><th>حد تنبيه انخفاض المخزون</th><td><input type="number" min="1" name="low_stock_threshold" value="<?php echo esc_attr( (string) $s['low_stock_threshold'] ); ?>"></td></tr>
 					</table>
 				</div>
@@ -853,9 +1406,10 @@ class Abou_Nakhra_Admin {
 		}
 		check_admin_referer( 'an_save_settings' );
 
-		$payload = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		$payload['paymob_enabled']   = ! empty( $_POST['paymob_enabled'] );
-		$payload['paymob_test_mode'] = ! empty( $_POST['paymob_test_mode'] );
+		$payload                         = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$payload['announcement_enabled'] = ! empty( $_POST['announcement_enabled'] );
+		$payload['paymob_enabled']       = ! empty( $_POST['paymob_enabled'] );
+		$payload['paymob_test_mode']     = ! empty( $_POST['paymob_test_mode'] );
 		Abou_Nakhra_Store_Settings::update( $payload );
 
 		wp_safe_redirect( admin_url( 'admin.php?page=abou-nakhra-settings&an_notice=' . rawurlencode( 'تم حفظ إعدادات المتجر بنجاح.' ) ) );

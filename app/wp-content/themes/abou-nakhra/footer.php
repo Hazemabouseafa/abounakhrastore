@@ -21,18 +21,7 @@ $terms_url    = get_permalink( get_page_by_path( 'terms-and-conditions' ) ) ?: h
 $cart_count   = ( function_exists( 'WC' ) && WC()->cart ) ? (int) WC()->cart->get_cart_contents_count() : 0;
 $logo_url     = ABOU_NAKHRA_THEME_URI . '/assets/images/brand/logo.webp';
 
-$footer_cats = get_terms(
-	array(
-		'taxonomy'   => 'product_cat',
-		'hide_empty' => false,
-		'parent'     => 0,
-		'exclude'    => array( (int) get_option( 'default_product_cat' ) ),
-		'number'     => 6,
-	)
-);
-if ( is_wp_error( $footer_cats ) ) {
-	$footer_cats = array();
-}
+$footer_cats = array_slice( abou_nakhra_get_ordered_categories( true, false ), 0, 6 );
 ?>
 </main>
 

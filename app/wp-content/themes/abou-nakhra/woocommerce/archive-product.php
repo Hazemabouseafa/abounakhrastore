@@ -19,16 +19,7 @@ $orderby     = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orde
 // phpcs:enable
 
 $shop_url = wc_get_page_permalink( 'shop' );
-$cats     = get_terms(
-	array(
-		'taxonomy'   => 'product_cat',
-		'hide_empty' => false,
-		'exclude'    => array( (int) get_option( 'default_product_cat' ) ),
-	)
-);
-if ( is_wp_error( $cats ) ) {
-	$cats = array();
-}
+$cats     = abou_nakhra_get_ordered_categories( false, false );
 
 $total_all = (int) ( wp_count_posts( 'product' )->publish ?? 0 );
 $page_title = $current_cat instanceof WP_Term ? $current_cat->name : ( '' !== $search_q ? 'نتائج البحث: ' . $search_q : 'كل المنتجات' );

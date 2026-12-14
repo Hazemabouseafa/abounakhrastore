@@ -1,4 +1,14 @@
 (function () {
+  const toggleBtn = document.getElementById('an-toggle-add-form');
+  const addForm = document.getElementById('an-quick-add-form');
+  if (toggleBtn && addForm) {
+    toggleBtn.addEventListener('click', () => {
+      const hidden = addForm.style.display === 'none';
+      addForm.style.display = hidden ? '' : 'none';
+      toggleBtn.setAttribute('aria-expanded', hidden ? 'true' : 'false');
+    });
+  }
+
   const runner = document.querySelector('.an-import-runner');
   if (!runner || !window.AbouNakhraAdmin) return;
 

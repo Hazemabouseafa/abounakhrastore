@@ -3,7 +3,7 @@
  * Plugin Name: Abou Nakhra Core
  * Plugin URI: https://abou-nakhra-store.local
  * Description: Core commerce engine for سنتر أبو نخرة (Inventory ledger, Egyptian orders & statuses, WhatsApp orders, configurable shipping zones, Paymob readiness, CSV/Excel import-export, Arabic admin & RBAC).
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: Abou Nakhra Engineering
  * Text Domain: abou-nakhra-core
  * Requires at least: 6.4
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ABOU_NAKHRA_CORE_VERSION', '1.0.0' );
+define( 'ABOU_NAKHRA_CORE_VERSION', '1.1.0' );
 define( 'ABOU_NAKHRA_CORE_FILE', __FILE__ );
 define( 'ABOU_NAKHRA_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ABOU_NAKHRA_CORE_URL', plugin_dir_url( __FILE__ ) );
@@ -30,6 +30,7 @@ add_action( 'before_woocommerce_init', static function () {
 } );
 
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-store-settings.php';
+require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-homepage-settings.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-roles.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-inventory.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-orders.php';
@@ -39,6 +40,7 @@ require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-payment-paymob.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-csv-import-export.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-wishlist.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-rest-api.php';
+require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-admin-customizer.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-admin.php';
 
 final class Abou_Nakhra_Core {
@@ -60,6 +62,8 @@ final class Abou_Nakhra_Core {
 	public static function activate(): void {
 		self::create_tables();
 		Abou_Nakhra_Store_Settings::seed_defaults();
+		Abou_Nakhra_Homepage_Settings::seed_defaults();
+		Abou_Nakhra_Homepage_Settings::ensure_default_categories();
 		Abou_Nakhra_Roles::register_roles();
 		Abou_Nakhra_Shipping::seed_default_zones();
 		update_option( 'abou_nakhra_db_version', ABOU_NAKHRA_CORE_VERSION );
@@ -147,6 +151,7 @@ final class Abou_Nakhra_Core {
 		}
 
 		Abou_Nakhra_Roles::init();
+		Abou_Nakhra_Homepage_Settings::init();
 		Abou_Nakhra_Inventory::init();
 		Abou_Nakhra_Orders::init();
 		Abou_Nakhra_WhatsApp::init();
@@ -155,6 +160,7 @@ final class Abou_Nakhra_Core {
 		Abou_Nakhra_CSV_Import_Export::init();
 		Abou_Nakhra_Wishlist::init();
 		Abou_Nakhra_REST_API::init();
+		Abou_Nakhra_Admin_Customizer::init();
 		Abou_Nakhra_Admin::init();
 	}
 }

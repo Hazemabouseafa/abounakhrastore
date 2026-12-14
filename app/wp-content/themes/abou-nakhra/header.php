@@ -18,21 +18,14 @@ $cart_count    = ( function_exists( 'WC' ) && WC()->cart ) ? (int) WC()->cart->g
 $logo_url      = ABOU_NAKHRA_THEME_URI . '/assets/images/brand/logo.webp';
 $favicon_url   = ABOU_NAKHRA_THEME_URI . '/assets/images/brand/favicon.png';
 $touch_icon    = ABOU_NAKHRA_THEME_URI . '/assets/images/brand/icon-192.png';
-$hero_desk     = ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-desktop.webp';
-$hero_mob      = ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-mobile.webp';
+$hp_data       = abou_nakhra_get_homepage_data();
+$hero_cfg      = $hp_data['hero'] ?? array();
+$hero_desk_id  = (int) ( $hero_cfg['desktop_image_id'] ?? 0 );
+$hero_mob_id   = (int) ( $hero_cfg['mobile_image_id'] ?? 0 );
+$hero_desk     = $hero_desk_id ? (string) wp_get_attachment_image_url( $hero_desk_id, 'full' ) : ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-desktop.webp';
+$hero_mob      = $hero_mob_id ? (string) wp_get_attachment_image_url( $hero_mob_id, 'full' ) : ABOU_NAKHRA_THEME_URI . '/assets/images/banners/hero-mobile.webp';
 
-$product_cats = get_terms(
-	array(
-		'taxonomy'   => 'product_cat',
-		'hide_empty' => false,
-		'parent'     => 0,
-		'exclude'    => array( (int) get_option( 'default_product_cat' ) ),
-		'number'     => 8,
-	)
-);
-if ( is_wp_error( $product_cats ) ) {
-	$product_cats = array();
-}
+$product_cats = array_slice( abou_nakhra_get_ordered_categories( true, false ), 0, 8 );
 ?>
 <!DOCTYPE html>
 <html <?php language_attributes(); ?> class="reveal-ready">
@@ -51,6 +44,19 @@ if ( is_wp_error( $product_cats ) ) {
 <body <?php body_class(); ?>>
 <?php wp_body_open(); ?>
 <a class="skip-link visually-hidden" href="#main-content">تخطّ إلى المحتوى</a>
+
+<?php
+$ann_enabled = ! isset( $store['announcement_enabled'] ) || (bool) $store['announcement_enabled'];
+$ann_text    = trim( (string) ( $store['announcement_text'] ?? 'الشحن داخل أسوان فقط حالياً' ) );
+if ( $ann_enabled && '' !== $ann_text ) :
+	?>
+	<div class="an-announcement" role="region" aria-label="تنبيه الشحن">
+		<div class="container an-announcement__inner">
+			<span class="an-announcement__badge">تنبيه</span>
+			<p class="an-announcement__text"><?php echo esc_html( $ann_text ); ?></p>
+		</div>
+	</div>
+<?php endif; ?>
 
 <header class="header">
 	<div class="container header__inner">

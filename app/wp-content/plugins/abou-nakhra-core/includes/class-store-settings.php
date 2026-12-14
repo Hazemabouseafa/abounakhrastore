@@ -20,6 +20,8 @@ class Abou_Nakhra_Store_Settings {
 			'hours_ar'               => 'يومياً من 10 صباحًا – 10 مساءً (الإجازة الأسبوعية: الجمعة)',
 			'hours_en'               => 'Daily 10 AM – 10 PM (Weekly holiday: Friday)',
 			'weekly_holiday'         => 'الجمعة',
+			'announcement_enabled'   => true,
+			'announcement_text'      => 'الشحن داخل أسوان فقط حالياً',
 			'whatsapp_numbers'       => array( '+201030820303', '+201060636979' ),
 			'whatsapp_default'       => '+201030820303',
 			'telegram_url'           => 'https://t.me/abonakrh',
@@ -73,6 +75,7 @@ class Abou_Nakhra_Store_Settings {
 			'hours_ar',
 			'hours_en',
 			'weekly_holiday',
+			'announcement_text',
 			'out_of_stock_behavior',
 			'paymob_integration_id',
 			'paymob_iframe_id',
@@ -123,6 +126,9 @@ class Abou_Nakhra_Store_Settings {
 			}
 		}
 
+		if ( array_key_exists( 'announcement_enabled', $new_values ) ) {
+			$clean['announcement_enabled'] = (bool) $new_values['announcement_enabled'];
+		}
 		if ( array_key_exists( 'paymob_enabled', $new_values ) ) {
 			$clean['paymob_enabled'] = (bool) $new_values['paymob_enabled'];
 		}
