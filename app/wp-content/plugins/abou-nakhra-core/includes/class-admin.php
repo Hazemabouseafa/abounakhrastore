@@ -446,7 +446,7 @@ class Abou_Nakhra_Admin {
 		$dash_search = isset( $_GET['dash_s'] ) ? sanitize_text_field( wp_unslash( $_GET['dash_s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$dash_cat    = isset( $_GET['dash_cat'] ) ? absint( $_GET['dash_cat'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$dash_paged  = max( 1, absint( $_GET['dash_paged'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$allowed_tabs = array( 'products', 'categories', 'hero', 'carousels', 'spotlight', 'tiles' );
+		$allowed_tabs = array( 'products', 'import_url', 'categories', 'hero', 'carousels', 'spotlight', 'tiles' );
 		$active_tab   = sanitize_key( wp_unslash( $_GET['tab'] ?? 'products' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( ! in_array( $active_tab, $allowed_tabs, true ) ) {
 			$active_tab = 'products';
@@ -507,6 +507,13 @@ class Abou_Nakhra_Admin {
 				'icon'  => 'dashicons-products',
 				'title' => 'إضافة وتعديل منتج',
 				'desc'  => 'إضافة صنف، تعديل السعر والكمية، أو إزالة منتج',
+			),
+			array(
+				'tab'   => 'import_url',
+				'cap'   => 'abou_manage_inventory',
+				'icon'  => 'dashicons-admin-links',
+				'title' => 'إضافة منتج من رابط (URL)',
+				'desc'  => 'سحب الاسم والسعر والوصف والصور تلقائياً من أي رابط',
 			),
 			array(
 				'tab'   => 'categories',
@@ -571,7 +578,9 @@ class Abou_Nakhra_Admin {
 		</div>
 
 		<?php
-		if ( 'categories' === $active_tab && current_user_can( 'abou_manage_inventory' ) ) {
+		if ( 'import_url' === $active_tab && current_user_can( 'abou_manage_inventory' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_import_url_panel();
+		} elseif ( 'categories' === $active_tab && current_user_can( 'abou_manage_inventory' ) ) {
 			Abou_Nakhra_Admin_Customizer::render_categories_panel();
 		} elseif ( 'hero' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
 			Abou_Nakhra_Admin_Customizer::render_hero_panel();

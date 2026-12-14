@@ -105,6 +105,16 @@ class Abou_Nakhra_REST_API {
 				'permission_callback' => static fn() => current_user_can( 'abou_import_export' ) || current_user_can( 'manage_woocommerce' ),
 			)
 		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/admin/fetch-product-url',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_admin_fetch_product_url' ),
+				'permission_callback' => static fn() => current_user_can( 'abou_manage_inventory' ) || current_user_can( 'manage_woocommerce' ),
+			)
+		);
 	}
 
 	public static function verify_rest_nonce( WP_REST_Request $request ): bool {
@@ -341,6 +351,12 @@ class Abou_Nakhra_REST_API {
 		$job_key    = sanitize_text_field( (string) $request->get_param( 'job_key' ) );
 		$batch_size = max( 5, min( 100, absint( $request->get_param( 'batch_size' ) ?: 25 ) ) );
 		$res        = Abou_Nakhra_CSV_Import_Export::process_batch( $job_key, $batch_size );
+		return new WP_REST_Response( $res, ! empty( $res['ok'] ) ? 200 : 400 );
+	}
+
+	public static function handle_admin_fetch_product_url( WP_REST_Request $request ): WP_REST_Response {
+		$url = trim( (string) $request->get_param( 'url' ) );
+		$res = Abou_Nakhra_URL_Product_Importer::fetch_and_parse( $url );
 		return new WP_REST_Response( $res, ! empty( $res['ok'] ) ? 200 : 400 );
 	}
 }

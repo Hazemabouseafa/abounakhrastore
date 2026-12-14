@@ -263,3 +263,31 @@
 .an-img-preview-box {
   padding: 10px 0;
 }
+.an-url-fetch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+.an-imp-images-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.an-imp-img-card {
+  display: grid;
+  gap: 4px;
+  width: 118px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #e6e0d6;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.an-imp-img-card img {
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 6px;
+}

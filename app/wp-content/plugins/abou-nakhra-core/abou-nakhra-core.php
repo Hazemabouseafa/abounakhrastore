@@ -38,6 +38,7 @@ require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-whatsapp.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-shipping.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-payment-paymob.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-csv-import-export.php';
+require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-url-product-importer.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-wishlist.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-rest-api.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-admin-customizer.php';

@@ -19,6 +19,7 @@ class Abou_Nakhra_Admin_Customizer {
 		add_action( 'admin_post_an_save_carousels', array( __CLASS__, 'handle_save_carousels' ) );
 		add_action( 'admin_post_an_save_spotlight', array( __CLASS__, 'handle_save_spotlight' ) );
 		add_action( 'admin_post_an_save_tiles', array( __CLASS__, 'handle_save_tiles' ) );
+		add_action( 'admin_post_an_import_product_from_url', array( __CLASS__, 'handle_import_product_from_url' ) );
 	}
 
 	private static function dashboard_tab_url( string $tab, array $args = array() ): string {
@@ -1024,5 +1025,253 @@ class Abou_Nakhra_Admin_Customizer {
 
 		wp_safe_redirect( self::dashboard_tab_url( 'tiles', array( 'an_notice' => rawurlencode( 'تم حفظ تعديلات بطاقات العروض الثلاث بنجاح.' ) ) ) );
 		exit;
+	}
+
+	/**
+	 * Render "Import Product from URL" Panel inside Overview.
+	 */
+	public static function render_import_url_panel(): void {
+		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+			return;
+		}
+		$cats         = Abou_Nakhra_Homepage_Settings::get_ordered_categories( false, false );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$imported_pid = absint( $_GET['imported_pid'] ?? 0 );
+		$imported_p   = $imported_pid ? wc_get_product( $imported_pid ) : null;
+		?>
+		<?php if ( $imported_p instanceof WC_Product ) : ?>
+			<div class="an-card" style="margin-bottom:16px;border-right:4px solid #178a47;background:#f3fbf6;">
+				<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+					<div>
+						<strong>تم استيراد ونشر «<?php echo esc_html( $imported_p->get_name() ); ?>» بنجاح!</strong>
+					</div>
+					<div style="display:flex;gap:8px;flex-wrap:wrap;">
+						<a class="button button-primary" href="<?php echo esc_url( get_permalink( $imported_pid ) ); ?>" target="_blank" rel="noopener">عرض المنتج بالموقع ↗</a>
+						<a class="button" href="<?php echo esc_url( get_edit_post_link( $imported_pid ) ); ?>">تعديل في WooCommerce</a>
+					</div>
+				</div>
+			</div>
+		<?php endif; ?>
+
+		<div class="an-card" id="an-url-fetch-box" style="margin-bottom:18px;">
+			<h2>1. جلب بيانات المنتج من أي رابط (URL)</h2>
+			<p class="description">الصق رابط صفحة المنتج من أي متجر إلكتروني واضغط «جلب بيانات المنتج»، ليتم سحب الاسم والسعر والوصف والصور تلقائياً للمراجعة قبل النشر.</p>
+			<div class="an-url-fetch-row">
+				<input id="an-url-input" type="url" dir="ltr" class="regular-text" placeholder="https://example.com/product/..." style="flex:1;min-width:260px;">
+				<button type="button" id="an-url-fetch-btn" class="button button-primary button-large">جلب بيانات المنتج الآن</button>
+			</div>
+			<p id="an-url-fetch-status" class="description" style="margin-top:10px;" aria-live="polite"></p>
+		</div>
+
+		<div class="an-card">
+			<h2>2. مراجعة وتعديل المنتج قبل إضافته للمتجر</h2>
+			<p class="description">يمكنك تعديل أي حقل واختيار القسم والصورة الرئيسية وصور المعرض، وسيتم حفظ الصور داخل مكتبة وسائط موقعك تلقائياً.</p>
+			<form id="an-url-import-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
+				<?php wp_nonce_field( 'an_import_product_from_url' ); ?>
+				<input type="hidden" name="action" value="an_import_product_from_url">
+				<input type="hidden" id="an-imp-source-url" name="source_url" value="">
+
+				<div class="an-form-grid">
+					<p>
+						<label for="an-imp-name"><strong>اسم المنتج *</strong></label><br>
+						<input id="an-imp-name" type="text" name="product_name" required style="width:100%;" placeholder="اسم المنتج بالعربية أو الإنجليزية">
+					</p>
+					<p>
+						<label for="an-imp-cat"><strong>القسم *</strong></label><br>
+						<select id="an-imp-cat" name="product_cat" required style="width:100%;">
+							<option value="">اختر القسم...</option>
+							<?php foreach ( $cats as $cat ) : ?>
+								<option value="<?php echo esc_attr( (string) $cat->term_id ); ?>"><?php echo esc_html( ( $cat->parent ? '↳ ' : '' ) . $cat->name ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</p>
+					<p>
+						<label for="an-imp-reg"><strong>السعر الأساسي (ج.م) *</strong></label><br>
+						<input id="an-imp-reg" type="number" step="0.01" min="0.01" name="regular_price" required style="width:100%;" placeholder="0.00">
+					</p>
+					<p>
+						<label for="an-imp-sale"><strong>سعر العرض (اختياري)</strong></label><br>
+						<input id="an-imp-sale" type="number" step="0.01" min="0" name="sale_price" style="width:100%;" placeholder="اتركه فارغاً بدون خصم">
+					</p>
+					<p>
+						<label for="an-imp-stock"><strong>الكمية بالمخزون</strong></label><br>
+						<input id="an-imp-stock" type="number" step="1" min="0" name="stock_qty" value="10" style="width:100%;">
+					</p>
+					<p>
+						<label for="an-imp-sku"><strong>كود المنتج SKU (اختياري)</strong></label><br>
+						<input id="an-imp-sku" type="text" name="sku" dir="ltr" style="width:100%;" placeholder="يتولد تلقائياً لو فارغاً">
+					</p>
+					<p>
+						<label for="an-imp-brand"><strong>الماركة (اختياري)</strong></label><br>
+						<input id="an-imp-brand" type="text" name="brand" style="width:100%;" placeholder="مثال: Korkmaz">
+					</p>
+					<p>
+						<label for="an-imp-status"><strong>الحالة</strong></label><br>
+						<select id="an-imp-status" name="post_status" style="width:100%;">
+							<option value="publish">منشور بالموقع</option>
+							<option value="draft">مخفي (مسودة)</option>
+						</select>
+					</p>
+				</div>
+
+				<p>
+					<label for="an-imp-short"><strong>وصف مختصر</strong></label><br>
+					<input id="an-imp-short" type="text" name="short_description" class="large-text">
+				</p>
+				<p>
+					<label for="an-imp-desc"><strong>الوصف التفصيلي</strong></label><br>
+					<textarea id="an-imp-desc" name="description" rows="4" class="large-text"></textarea>
+				</p>
+
+				<div class="an-slide-box" style="margin-top:12px;">
+					<h3 style="margin-top:0;">صور المنتج المستخرجة</h3>
+					<div id="an-imp-images-grid" class="an-imp-images-grid">
+						<p class="description">ستظهر هنا صور المنتج بعد جلب الرابط لتحديد الصورة الرئيسية وصور المعرض.</p>
+					</div>
+					<div class="an-form-grid" style="margin-top:10px;">
+						<p>
+							<label for="an-imp-manual-img"><strong>أو لصق رابط صورة مباشر (اختياري)</strong></label><br>
+							<input id="an-imp-manual-img" type="url" dir="ltr" name="manual_image_url" placeholder="https://.../image.jpg" style="width:100%;">
+						</p>
+						<p>
+							<label for="an-imp-file-img"><strong>أو رفع صورة بديلة من جهازك</strong></label><br>
+							<input id="an-imp-file-img" type="file" name="product_image_file" accept="image/jpeg,image/png,image/webp,image/gif" style="width:100%;">
+						</p>
+					</div>
+				</div>
+
+				<p style="margin-top:16px;"><button type="submit" class="button button-primary button-large">+ إضافة ونشر المنتج في المتجر</button></p>
+			</form>
+		</div>
+		<?php
+	}
+
+	public static function handle_import_product_from_url(): void {
+		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+			wp_die( 'غير مصرح.', 403 );
+		}
+		check_admin_referer( 'an_import_product_from_url' );
+
+		$name       = sanitize_text_field( wp_unslash( $_POST['product_name'] ?? '' ) );
+		$cat_id     = absint( $_POST['product_cat'] ?? 0 );
+		$reg_price  = wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['regular_price'] ?? '' ) ) );
+		$sale_raw   = trim( sanitize_text_field( wp_unslash( $_POST['sale_price'] ?? '' ) ) );
+		$sale_price = '' === $sale_raw ? '' : wc_format_decimal( $sale_raw );
+		$stock_qty  = max( 0, (int) ( $_POST['stock_qty'] ?? 0 ) );
+		$status     = in_array( $_POST['post_status'] ?? 'publish', array( 'publish', 'draft' ), true )
+			? sanitize_key( wp_unslash( $_POST['post_status'] ) )
+			: 'publish';
+		$brand      = sanitize_text_field( wp_unslash( $_POST['brand'] ?? '' ) );
+		$short_desc = sanitize_textarea_field( wp_unslash( $_POST['short_description'] ?? '' ) );
+		$full_desc  = wp_kses_post( wp_unslash( $_POST['description'] ?? '' ) );
+		$source_url = esc_url_raw( trim( (string) wp_unslash( $_POST['source_url'] ?? '' ) ) );
+		$sku        = trim( sanitize_text_field( wp_unslash( $_POST['sku'] ?? '' ) ) );
+
+		if ( '' === $name || (float) $reg_price <= 0 ) {
+			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( 'يرجى إدخال اسم المنتج وسعر أساسي أكبر من صفر.' ) ) ) );
+			exit;
+		}
+		if ( '' !== $sale_price && (float) $sale_price >= (float) $reg_price ) {
+			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' ) ) ) );
+			exit;
+		}
+		if ( '' === $sku || wc_get_product_id_by_sku( $sku ) > 0 ) {
+			do {
+				$sku = 'AN-URL-' . strtoupper( substr( wp_generate_password( 6, false, false ), 0, 6 ) );
+			} while ( wc_get_product_id_by_sku( $sku ) > 0 );
+		}
+
+		try {
+			$product = new WC_Product_Simple();
+			$product->set_name( $name );
+			$product->set_status( $status );
+			$product->set_catalog_visibility( 'visible' );
+			$product->set_sku( $sku );
+			$product->set_regular_price( $reg_price );
+			if ( '' !== $sale_price ) {
+				$product->set_sale_price( $sale_price );
+			}
+			$product->set_short_description( $short_desc );
+			$product->set_description( $full_desc );
+			$product->set_manage_stock( true );
+			$product->set_stock_quantity( $stock_qty );
+			$product->set_stock_status( $stock_qty > 0 ? 'instock' : 'outofstock' );
+			if ( $cat_id > 0 && term_exists( $cat_id, 'product_cat' ) ) {
+				$product->set_category_ids( array( $cat_id ) );
+			}
+			if ( '' !== $brand ) {
+				$product->update_meta_data( '_an_brand', $brand );
+			}
+			if ( '' !== $source_url ) {
+				$product->update_meta_data( '_an_source_url', $source_url );
+			}
+
+			$pid = (int) $product->save();
+
+			// Handle main product image (uploaded file takes precedence over remote URL).
+			$main_att_id = Abou_Nakhra_Homepage_Settings::handle_image_upload( 'product_image_file', $pid );
+			$main_url    = trim( (string) wp_unslash( $_POST['main_image_url'] ?? '' ) );
+			if ( '' === $main_url ) {
+				$main_url = trim( (string) wp_unslash( $_POST['manual_image_url'] ?? '' ) );
+			}
+			if ( 0 === $main_att_id && '' !== $main_url ) {
+				$main_att_id = Abou_Nakhra_URL_Product_Importer::sideload_image_url( $main_url, $pid );
+			}
+			if ( $main_att_id > 0 ) {
+				$product->set_image_id( $main_att_id );
+			}
+
+			// Handle gallery images (up to 5 additional downloaded images).
+			$gallery_urls = isset( $_POST['gallery_image_urls'] ) && is_array( $_POST['gallery_image_urls'] )
+				? array_map( static fn( $u ) => trim( (string) wp_unslash( $u ) ), $_POST['gallery_image_urls'] )
+				: array();
+			$gallery_ids  = array();
+			foreach ( array_slice( $gallery_urls, 0, 5 ) as $gurl ) {
+				if ( '' === $gurl || $gurl === $main_url ) {
+					continue;
+				}
+				$gid = Abou_Nakhra_URL_Product_Importer::sideload_image_url( $gurl, $pid );
+				if ( $gid > 0 ) {
+					$gallery_ids[] = $gid;
+				}
+			}
+			if ( ! empty( $gallery_ids ) ) {
+				$product->set_gallery_image_ids( $gallery_ids );
+			}
+			$product->save();
+
+			Abou_Nakhra_Inventory::log_movement(
+				$pid,
+				0,
+				$sku,
+				0,
+				$stock_qty,
+				$stock_qty,
+				'استيراد منتج من رابط',
+				$source_url ? 'المصدر: ' . $source_url : 'استيراد من URL',
+				0,
+				'url_import'
+			);
+
+			wc_delete_product_transients( $pid );
+			if ( $cat_id > 0 ) {
+				clean_term_cache( $cat_id, 'product_cat' );
+				wp_update_term_count_now( array( $cat_id ), 'product_cat' );
+			}
+
+			wp_safe_redirect(
+				self::dashboard_tab_url(
+					'import_url',
+					array(
+						'imported_pid' => $pid,
+						'an_notice'    => rawurlencode( 'تم استيراد وإضافة المنتج «' . $name . '» بنجاح.' ),
+					)
+				)
+			);
+			exit;
+		} catch ( \Throwable $e ) {
+			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( 'تعذر حفظ المنتج المستورد: ' . $e->getMessage() ) ) ) );
+			exit;
+		}
 	}
 }
