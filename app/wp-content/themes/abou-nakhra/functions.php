@@ -92,18 +92,11 @@ add_action( 'init', static function () {
 	remove_action( 'wp_head', 'wp_generator' );
 } );
 
-// Catalog query filtering: price ranges, on_sale, search, sorting.
-add_action( 'woocommerce_product_query', static function ( WP_Query $query ) {
-	if ( is_admin() || ! $query->is_main_query() ) {
-		return;
-	}
-
-	// phpcs:disable WordPress.Security.NonceVerification.Recommended
-	$price_band = isset( $_GET['price_band'] ) ? sanitize_key( wp_unslash( $_GET['price_band'] ) ) : '';
-	$on_sale    = ! empty( $_GET['on_sale'] );
-	$in_stock   = ! empty( $_GET['in_stock'] );
-
-	$meta_query = (array) $query->get( 'meta_query' );
+/**
+ * Build shared meta_query & post__in filters for WooCommerce shop/archive queries.
+ */
+function abou_nakhra_catalog_filter_args( string $price_band, bool $on_sale, bool $in_stock, array $existing_meta = array() ): array {
+	$meta_query = $existing_meta;
 	if ( '' !== $price_band ) {
 		if ( 'under_100' === $price_band ) {
 			$meta_query[] = array( 'key' => '_price', 'value' => 100, 'compare' => '<', 'type' => 'NUMERIC' );
@@ -119,13 +112,32 @@ add_action( 'woocommerce_product_query', static function ( WP_Query $query ) {
 	if ( $in_stock ) {
 		$meta_query[] = array( 'key' => '_stock_status', 'value' => 'instock' );
 	}
-	if ( ! empty( $meta_query ) ) {
-		$query->set( 'meta_query', $meta_query );
+
+	$out = array( 'meta_query' => $meta_query );
+	if ( $on_sale && function_exists( 'wc_get_product_ids_on_sale' ) ) {
+		$sale_ids        = wc_get_product_ids_on_sale();
+		$out['post__in'] = ! empty( $sale_ids ) ? $sale_ids : array( 0 );
+	}
+	return $out;
+}
+
+// Catalog query filtering: price ranges, on_sale, search, sorting.
+add_action( 'woocommerce_product_query', static function ( WP_Query $query ) {
+	if ( is_admin() || ! $query->is_main_query() ) {
+		return;
 	}
 
-	if ( $on_sale && function_exists( 'wc_get_product_ids_on_sale' ) ) {
-		$sale_ids = wc_get_product_ids_on_sale();
-		$query->set( 'post__in', ! empty( $sale_ids ) ? $sale_ids : array( 0 ) );
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended
+	$price_band = isset( $_GET['price_band'] ) ? sanitize_key( wp_unslash( $_GET['price_band'] ) ) : '';
+	$on_sale    = ! empty( $_GET['on_sale'] );
+	$in_stock   = ! empty( $_GET['in_stock'] );
+
+	$filters = abou_nakhra_catalog_filter_args( $price_band, $on_sale, $in_stock, (array) $query->get( 'meta_query' ) );
+	if ( ! empty( $filters['meta_query'] ) ) {
+		$query->set( 'meta_query', $filters['meta_query'] );
+	}
+	if ( isset( $filters['post__in'] ) ) {
+		$query->set( 'post__in', $filters['post__in'] );
 	}
 
 	// Optimize shop grid pagination (16 per page for crisp 4x4 grid & fast queries on 2000 products).
@@ -170,3 +182,24 @@ add_action( 'send_headers', static function () {
 	header( 'X-Frame-Options: SAMEORIGIN' );
 	header( 'Referrer-Policy: strict-origin-when-cross-origin' );
 } );
+
+// Guarantee /shop and /shop/ render WooCommerce product catalog even if WP resolved as page or 404.
+add_filter( 'template_include', static function ( string $template ): string {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	$req_path     = trim( (string) wp_parse_url( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH ), '/' );
+	$is_shop_path = ( 'shop' === $req_path || 1 === preg_match( '#^shop/page/\d+$#', $req_path ) );
+	if ( function_exists( 'is_shop' ) && ! is_shop() && ( is_page( 'shop' ) || $is_shop_path ) ) {
+		$custom = ABOU_NAKHRA_THEME_DIR . '/woocommerce/archive-product.php';
+		if ( file_exists( $custom ) ) {
+			global $wp_query;
+			if ( $wp_query instanceof WP_Query ) {
+				status_header( 200 );
+				$wp_query->is_404               = false;
+				$wp_query->is_archive           = true;
+				$wp_query->is_post_type_archive = true;
+			}
+			return $custom;
+		}
+	}
+	return $template;
+}, 99 );

@@ -18,7 +18,7 @@ $in_stock    = ! empty( $_GET['in_stock'] );
 $orderby     = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : 'menu_order';
 // phpcs:enable
 
-$shop_url = wc_get_page_permalink( 'shop' );
+$shop_url = wc_get_page_permalink( 'shop' ) ?: home_url( '/shop/' );
 $cats     = abou_nakhra_get_ordered_categories( false, false );
 
 $total_all = (int) ( wp_count_posts( 'product' )->publish ?? 0 );
@@ -26,7 +26,77 @@ $page_title = $current_cat instanceof WP_Term ? $current_cat->name : ( '' !== $s
 $base_action = $current_cat instanceof WP_Term ? get_term_link( $current_cat ) : $shop_url;
 
 global $wp_query;
-$found_count = (int) $wp_query->found_posts;
+$display_query = $wp_query;
+$needs_fallback = false;
+$no_active_filters = ( '' === $search_q && '' === $price_band && ! $on_sale && ! $in_stock );
+$first_post_type = ! empty( $wp_query->posts[0] ) ? get_post_type( $wp_query->posts[0] ) : '';
+
+if ( is_page( 'shop' ) || ( $wp_query->have_posts() && 'product' !== $first_post_type ) || ( ! is_shop() && ! is_product_category() && ! is_product_tag() && '' === $search_q ) ) {
+	$needs_fallback = true;
+} elseif ( ! $wp_query->have_posts() && $no_active_filters ) {
+	if ( $current_cat instanceof WP_Term ) {
+		$needs_fallback = ( (int) $current_cat->count > 0 );
+	} else {
+		$needs_fallback = ( $total_all > 0 );
+	}
+}
+
+if ( $needs_fallback ) {
+	$paged = max( 1, (int) get_query_var( 'paged' ), (int) get_query_var( 'page' ) );
+	if ( 1 === $paged && preg_match( '#/shop/page/(\d+)#', (string) ( $_SERVER['REQUEST_URI'] ?? '' ), $pm ) ) {
+		$paged = max( 1, (int) $pm[1] );
+	}
+	$fb_args = array(
+		'post_type'      => 'product',
+		'post_status'    => 'publish',
+		'posts_per_page' => 16,
+		'paged'          => $paged,
+	);
+	if ( '' !== $search_q ) {
+		$fb_args['s'] = $search_q;
+	}
+	if ( function_exists( 'abou_nakhra_catalog_filter_args' ) ) {
+		$fb_filters = abou_nakhra_catalog_filter_args( $price_band, $on_sale, $in_stock );
+		if ( ! empty( $fb_filters['meta_query'] ) ) {
+			$fb_args['meta_query'] = $fb_filters['meta_query'];
+		}
+		if ( isset( $fb_filters['post__in'] ) ) {
+			$fb_args['post__in'] = $fb_filters['post__in'];
+		}
+	}
+	if ( $current_cat instanceof WP_Term ) {
+		$fb_args['tax_query'] = array(
+			array(
+				'taxonomy'         => 'product_cat',
+				'field'            => 'term_id',
+				'terms'            => $current_cat->term_id,
+				'include_children' => true,
+			),
+		);
+	}
+	if ( 'popularity' === $orderby ) {
+		$fb_args['meta_key'] = 'total_sales';
+		$fb_args['orderby']  = 'meta_value_num';
+		$fb_args['order']    = 'DESC';
+	} elseif ( 'date' === $orderby ) {
+		$fb_args['orderby'] = 'date';
+		$fb_args['order']   = 'DESC';
+	} elseif ( 'price' === $orderby ) {
+		$fb_args['meta_key'] = '_price';
+		$fb_args['orderby']  = 'meta_value_num';
+		$fb_args['order']    = 'ASC';
+	} elseif ( 'price-desc' === $orderby ) {
+		$fb_args['meta_key'] = '_price';
+		$fb_args['orderby']  = 'meta_value_num';
+		$fb_args['order']    = 'DESC';
+	} else {
+		$fb_args['orderby'] = 'menu_order title';
+		$fb_args['order']   = 'ASC';
+	}
+	$display_query = new WP_Query( $fb_args );
+}
+
+$found_count = (int) $display_query->found_posts;
 
 $render_filters_form = static function ( string $form_id ) use ( $base_action, $shop_url, $cats, $current_cat, $total_all, $price_band, $on_sale, $in_stock, $search_q, $orderby ) {
 	?>
@@ -167,24 +237,30 @@ $render_filters_form = static function ( string $form_id ) use ( $base_action, $
 				</div>
 			</div>
 
-			<?php if ( have_posts() ) : ?>
+			<?php if ( $display_query->have_posts() ) : ?>
 				<div class="pgrid">
 					<?php
-					while ( have_posts() ) :
-						the_post();
+					while ( $display_query->have_posts() ) :
+						$display_query->the_post();
 						$prod = wc_get_product( get_the_ID() );
 						if ( $prod instanceof WC_Product ) {
 							abou_nakhra_render_product_card( $prod );
 						}
 					endwhile;
+					if ( $display_query !== $wp_query ) {
+						wp_reset_postdata();
+					}
 					?>
 				</div>
 				<div class="woocommerce-pagination">
 					<?php
+					$cur_paged = max( 1, (int) get_query_var( 'paged' ), (int) get_query_var( 'page' ) );
 					echo wp_kses_post(
 						paginate_links(
 							array(
 								'type'      => 'list',
+								'current'   => $cur_paged,
+								'total'     => max( 1, (int) $display_query->max_num_pages ),
 								'prev_text' => '‹',
 								'next_text' => '›',
 							)

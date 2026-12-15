@@ -32,22 +32,36 @@ foreach ( $wc_pages as $opt => $shortcode ) {
 }
 
 $wc_titles = array(
-	'woocommerce_shop_page_id'      => 'المنتجات',
-	'woocommerce_cart_page_id'      => 'سلة التسوق',
-	'woocommerce_checkout_page_id'  => 'إتمام الطلب',
-	'woocommerce_myaccount_page_id' => 'حسابي',
+	'woocommerce_shop_page_id'      => array( 'title' => 'المنتجات', 'slug' => 'shop' ),
+	'woocommerce_cart_page_id'      => array( 'title' => 'سلة التسوق', 'slug' => 'cart' ),
+	'woocommerce_checkout_page_id'  => array( 'title' => 'إتمام الطلب', 'slug' => 'checkout' ),
+	'woocommerce_myaccount_page_id' => array( 'title' => 'حسابي', 'slug' => 'my-account' ),
 );
-foreach ( $wc_titles as $opt => $title ) {
-	$pid = (int) get_option( $opt );
-	if ( $pid > 0 ) {
+foreach ( $wc_titles as $opt => $cfg ) {
+	$existing_by_slug = get_page_by_path( $cfg['slug'] );
+	$pid              = (int) get_option( $opt );
+	if ( $existing_by_slug instanceof WP_Post && 'publish' === $existing_by_slug->post_status ) {
+		update_option( $opt, $existing_by_slug->ID );
 		wp_update_post(
 			array(
-				'ID'         => $pid,
-				'post_title' => $title,
+				'ID'         => $existing_by_slug->ID,
+				'post_title' => $cfg['title'],
+			)
+		);
+	} elseif ( $pid > 0 ) {
+		wp_update_post(
+			array(
+				'ID'          => $pid,
+				'post_title'  => $cfg['title'],
+				'post_name'   => $cfg['slug'],
+				'post_status' => 'publish',
 			)
 		);
 	}
 }
+update_option( 'woocommerce_shop_page_display', '' );
+update_option( 'woocommerce_coming_soon', 'no' );
+update_option( 'woocommerce_store_pages_only', 'no' );
 
 // 2. Create Storefront & Policy Pages idempotently.
 $pages = array(

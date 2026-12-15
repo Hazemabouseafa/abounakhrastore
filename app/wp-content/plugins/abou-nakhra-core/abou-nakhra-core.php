@@ -3,7 +3,7 @@
  * Plugin Name: Abou Nakhra Core
  * Plugin URI: https://abou-nakhra-store.local
  * Description: Core commerce engine for سنتر أبو نخرة (Inventory ledger, Egyptian orders & statuses, WhatsApp orders, configurable shipping zones, Paymob readiness, CSV/Excel import-export, Arabic admin & RBAC).
- * Version: 1.1.0
+ * Version: 1.1.2
  * Author: Abou Nakhra Engineering
  * Text Domain: abou-nakhra-core
  * Requires at least: 6.4
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ABOU_NAKHRA_CORE_VERSION', '1.1.0' );
+define( 'ABOU_NAKHRA_CORE_VERSION', '1.1.2' );
 define( 'ABOU_NAKHRA_CORE_FILE', __FILE__ );
 define( 'ABOU_NAKHRA_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ABOU_NAKHRA_CORE_URL', plugin_dir_url( __FILE__ ) );
@@ -67,8 +67,66 @@ final class Abou_Nakhra_Core {
 		Abou_Nakhra_Homepage_Settings::ensure_default_categories();
 		Abou_Nakhra_Roles::register_roles();
 		Abou_Nakhra_Shipping::seed_default_zones();
+		self::ensure_woocommerce_shop_and_rewrites();
 		update_option( 'abou_nakhra_db_version', ABOU_NAKHRA_CORE_VERSION );
 		flush_rewrite_rules();
+	}
+
+	/**
+	 * Ensure WooCommerce core storefront endpoints (especially /shop/) use expected slugs,
+	 * are not hidden behind coming-soon or category-only modes, and have flushed rewrite rules.
+	 */
+	public static function ensure_woocommerce_shop_and_rewrites(): void {
+		$slug_map = array(
+			'woocommerce_shop_page_id'      => array( 'slug' => 'shop', 'title' => 'المنتجات', 'content' => '' ),
+			'woocommerce_cart_page_id'      => array( 'slug' => 'cart', 'title' => 'سلة التسوق', 'content' => '[woocommerce_cart]' ),
+			'woocommerce_checkout_page_id'  => array( 'slug' => 'checkout', 'title' => 'إتمام الطلب', 'content' => '[woocommerce_checkout]' ),
+			'woocommerce_myaccount_page_id' => array( 'slug' => 'my-account', 'title' => 'حسابي', 'content' => '[woocommerce_my_account]' ),
+		);
+
+		foreach ( $slug_map as $opt_key => $cfg ) {
+			$pid     = (int) get_option( $opt_key );
+			$by_slug = get_page_by_path( $cfg['slug'] );
+			$post    = $pid > 0 ? get_post( $pid ) : null;
+
+			if ( $by_slug instanceof WP_Post && 'publish' === $by_slug->post_status ) {
+				update_option( $opt_key, $by_slug->ID );
+			} elseif ( $post instanceof WP_Post && 'trash' !== $post->post_status ) {
+				$upd = array(
+					'ID'          => $post->ID,
+					'post_name'   => $cfg['slug'],
+					'post_status' => 'publish',
+				);
+				if ( '' !== $cfg['content'] && '' === trim( (string) $post->post_content ) ) {
+					$upd['post_content'] = $cfg['content'];
+				}
+				wp_update_post( $upd );
+			} else {
+				$new_id = wp_insert_post(
+					array(
+						'post_title'   => $cfg['title'],
+						'post_name'    => $cfg['slug'],
+						'post_content' => $cfg['content'],
+						'post_status'  => 'publish',
+						'post_type'    => 'page',
+					)
+				);
+				if ( $new_id && ! is_wp_error( $new_id ) ) {
+					update_option( $opt_key, (int) $new_id );
+				}
+			}
+		}
+
+		update_option( 'woocommerce_coming_soon', 'no' );
+		update_option( 'woocommerce_store_pages_only', 'no' );
+		if ( 'subcategories' === get_option( 'woocommerce_shop_page_display', '' ) ) {
+			update_option( 'woocommerce_shop_page_display', '' );
+		}
+
+		if ( '' === (string) get_option( 'permalink_structure', '' ) ) {
+			update_option( 'permalink_structure', '/%postname%/' );
+		}
+		update_option( 'abou_nakhra_needs_rewrite_flush', '1', false );
 	}
 
 	public static function create_tables(): void {
@@ -149,6 +207,13 @@ final class Abou_Nakhra_Core {
 		// Ensure tables/roles exist even if plugin was activated via filesystem copy.
 		if ( get_option( 'abou_nakhra_db_version' ) !== ABOU_NAKHRA_CORE_VERSION ) {
 			self::activate();
+		}
+
+		if ( '1' === get_option( 'abou_nakhra_needs_rewrite_flush' ) ) {
+			add_action( 'init', static function () {
+				flush_rewrite_rules( true );
+				delete_option( 'abou_nakhra_needs_rewrite_flush' );
+			}, 99 );
 		}
 
 		Abou_Nakhra_Roles::init();

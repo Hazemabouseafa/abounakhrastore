@@ -124,7 +124,7 @@ if ! wp_cli core is-installed >/dev/null 2>&1; then
 else
   wp_cli plugin activate woocommerce abou-nakhra-core >/dev/null 2>&1 || true
   wp_cli theme activate abou-nakhra >/dev/null 2>&1 || true
-  wp_cli eval 'if ( class_exists( "Abou_Nakhra_Core" ) ) { Abou_Nakhra_Core::create_tables(); }' >/dev/null 2>&1 || true
+  wp_cli eval 'if ( class_exists( "Abou_Nakhra_Core" ) ) { Abou_Nakhra_Core::activate(); Abou_Nakhra_Core::ensure_woocommerce_shop_and_rewrites(); }' >/dev/null 2>&1 || true
   if [ "${SEED_SAMPLE_CATALOG:-true}" = "true" ]; then
     CUR_SHA="$(sha256sum /var/www/data/sample-testing-catalog.csv | awk '{print $1}')"
     SAVED_SHA="$(wp_cli option get an_catalog_sha 2>/dev/null || echo "")"
