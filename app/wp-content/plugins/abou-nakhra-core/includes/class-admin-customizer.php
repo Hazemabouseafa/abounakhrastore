@@ -316,11 +316,12 @@ class Abou_Nakhra_Admin_Customizer {
 			return;
 		}
 		$hp     = Abou_Nakhra_Homepage_Settings::get_all();
-		$ticker = isset( $hp['hero_ticker'] ) && is_array( $hp['hero_ticker'] ) ? $hp['hero_ticker'] : array();
+		$ticker  = isset( $hp['hero_ticker'] ) && is_array( $hp['hero_ticker'] ) ? $hp['hero_ticker'] : array();
 		$enabled = ! empty( $ticker['enabled'] );
-		$badge   = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['badge'] ?? '🔥 عروض حصرية' ) );
+		$badge   = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['badge'] ?? '' ) );
 		$text    = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['text'] ?? '' ) );
-		$theme   = in_array( $ticker['theme'] ?? 'royal', array( 'royal', 'red', 'dark' ), true ) ? (string) $ticker['theme'] : 'royal';
+		$theme   = in_array( $ticker['theme'] ?? 'red', array( 'red', 'royal', 'dark' ), true ) ? (string) $ticker['theme'] : 'red';
+		$motion  = in_array( $ticker['motion'] ?? 'scroll', array( 'scroll', 'auto' ), true ) ? (string) $ticker['motion'] : 'scroll';
 		$speed   = min( 60, max( 10, (int) ( $ticker['speed'] ?? 26 ) ) );
 
 		$emoji_groups = array(
@@ -330,8 +331,15 @@ class Abou_Nakhra_Admin_Customizer {
 		);
 		?>
 		<div class="an-card an-ticker-editor" data-ticker-editor>
-			<h2>الشريط المتحرك بعد الهيرو سيكشن (تنويه وعروض متحركة)</h2>
-			<p class="description">يظهر مباشرة أسفل الهيرو سيكشن في الصفحة الرئيسية كنص متحرك واضح وجذاب. يمكنك كتابة العروض وإضافة الـ Emojis بضغطة زر.</p>
+			<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+				<div>
+					<h2 style="margin-bottom:4px;">الشريط المتحرك بعد الهيرو سيكشن (تنويه وعروض متحركة)</h2>
+					<p class="description" style="margin:0;">يظهر مباشرة أسفل الهيرو سيكشن باللون الأحمر ويتحرك مع السكرول، ويمكن تفعيله أو إغلاقه وتعديل نصه مع الـ Emojis من هنا.</p>
+				</div>
+				<span class="an-color-count-badge <?php echo $enabled ? 'is-active' : ''; ?>">
+					<?php echo $enabled ? '✅ الشريط مفعّل بالمتجر' : '⛔ الشريط مغلق حالياً'; ?>
+				</span>
+			</div>
 
 			<div class="an-ticker-preview-wrap">
 				<div class="an-ticker-preview-label">معاينة حية للشريط:</div>
@@ -349,16 +357,19 @@ class Abou_Nakhra_Admin_Customizer {
 
 				<table class="form-table">
 					<tr>
-						<th>حالة الشريط</th>
+						<th>تفعيل / إيقاف الشريط</th>
 						<td>
-							<label><input type="checkbox" name="hero_ticker[enabled]" value="1" <?php checked( $enabled ); ?>> تفعيل وإظهار الشريط المتحرك بعد الهيرو سيكشن</label>
+							<label style="font-weight:700;font-size:14px;">
+								<input type="checkbox" name="hero_ticker[enabled]" value="1" <?php checked( $enabled ); ?>>
+								تفعيل وإظهار الشريط المتحرك في الصفحة الرئيسية (ألغِ التحديد لقفل وإخفاء الشريط)
+							</label>
 						</td>
 					</tr>
 					<tr>
 						<th><label for="an-ticker-badge">الشارة الجانبية (اختياري)</label></th>
 						<td>
-							<input id="an-ticker-badge" type="text" class="regular-text" name="hero_ticker[badge]" value="<?php echo esc_attr( $badge ); ?>" placeholder="مثال: 🔥 عروض الآن">
-							<p class="description">تظهر بجانب النص المتحرك. اتركها فارغة لإخفائها وعرض النص المتحرك فقط.</p>
+							<input id="an-ticker-badge" type="text" class="regular-text" name="hero_ticker[badge]" value="<?php echo esc_attr( $badge ); ?>" placeholder="اتركه فارغاً لإظهار النص المتحرك فقط بدون شارة">
+							<p class="description">اختياري: يظهر بجانب النص لو أردت وضع كلمة قصيرة، وتركه فارغاً يُظهر شريط الكلام المتحرك فقط.</p>
 						</td>
 					</tr>
 					<tr>
@@ -389,14 +400,23 @@ class Abou_Nakhra_Admin_Customizer {
 						<th><label for="an-ticker-theme">لون وخلفية الشريط</label></th>
 						<td>
 							<select id="an-ticker-theme" name="hero_ticker[theme]" data-ticker-theme>
-								<option value="royal" <?php selected( $theme, 'royal' ); ?>>أزرق سنتر أبو نخرة الملكي + لمسة ذهبية</option>
-								<option value="red" <?php selected( $theme, 'red' ); ?>>أحمر العروض القوية (ملفت للانتباه)</option>
+								<option value="red" <?php selected( $theme, 'red' ); ?>>أحمر ملفت للعروض والتنويهات (الافتراضي)</option>
+								<option value="royal" <?php selected( $theme, 'royal' ); ?>>أزرق سنتر أبو نخرة الملكي</option>
 								<option value="dark" <?php selected( $theme, 'dark' ); ?>>كحلي داكن فاخر</option>
 							</select>
 						</td>
 					</tr>
 					<tr>
-						<th><label for="an-ticker-speed">سرعة حركة النص</label></th>
+						<th><label for="an-ticker-motion">طريقة الحركة</label></th>
+						<td>
+							<select id="an-ticker-motion" name="hero_ticker[motion]">
+								<option value="scroll" <?php selected( $motion, 'scroll' ); ?>>يتحرك مع تحرك السكرول (الافتراضي)</option>
+								<option value="auto" <?php selected( $motion, 'auto' ); ?>>حركة تلقائية مستمرة</option>
+							</select>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="an-ticker-speed">سرعة الحركة (عند اختيار الحركة التلقائية)</label></th>
 						<td>
 							<select id="an-ticker-speed" name="hero_ticker[speed]" data-ticker-speed>
 								<option value="18" <?php selected( $speed, 18 ); ?>>سريعة (18 ثانية)</option>
@@ -949,9 +969,10 @@ class Abou_Nakhra_Admin_Customizer {
 		check_admin_referer( 'an_save_hero_ticker' );
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$in    = isset( $_POST['hero_ticker'] ) && is_array( $_POST['hero_ticker'] ) ? wp_unslash( $_POST['hero_ticker'] ) : array();
-		$theme = in_array( $in['theme'] ?? 'royal', array( 'royal', 'red', 'dark' ), true ) ? (string) $in['theme'] : 'royal';
-		$speed = min( 60, max( 10, absint( $in['speed'] ?? 26 ) ) );
+		$in     = isset( $_POST['hero_ticker'] ) && is_array( $_POST['hero_ticker'] ) ? wp_unslash( $_POST['hero_ticker'] ) : array();
+		$theme  = in_array( $in['theme'] ?? 'red', array( 'red', 'royal', 'dark' ), true ) ? (string) $in['theme'] : 'red';
+		$motion = in_array( $in['motion'] ?? 'scroll', array( 'scroll', 'auto' ), true ) ? (string) $in['motion'] : 'scroll';
+		$speed  = min( 60, max( 10, absint( $in['speed'] ?? 26 ) ) );
 
 		Abou_Nakhra_Homepage_Settings::update_section(
 			'hero_ticker',
@@ -960,6 +981,7 @@ class Abou_Nakhra_Admin_Customizer {
 				'badge'   => sanitize_text_field( (string) ( $in['badge'] ?? '' ) ),
 				'text'    => sanitize_textarea_field( (string) ( $in['text'] ?? '' ) ),
 				'theme'   => $theme,
+				'motion'  => $motion,
 				'speed'   => $speed,
 			)
 		);

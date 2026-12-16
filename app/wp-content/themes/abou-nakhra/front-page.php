@@ -168,8 +168,9 @@ $ticker_txt = class_exists( 'Abou_Nakhra_Homepage_Settings' )
 $ticker_badge = class_exists( 'Abou_Nakhra_Homepage_Settings' )
 	? trim( Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker_cfg['badge'] ?? '' ) ) )
 	: trim( (string) ( $ticker_cfg['badge'] ?? '' ) );
-$ticker_theme = in_array( $ticker_cfg['theme'] ?? 'royal', array( 'royal', 'red', 'dark' ), true ) ? (string) $ticker_cfg['theme'] : 'royal';
-$ticker_speed = min( 60, max( 10, (int) ( $ticker_cfg['speed'] ?? 26 ) ) );
+$ticker_theme  = in_array( $ticker_cfg['theme'] ?? 'red', array( 'red', 'royal', 'dark' ), true ) ? (string) $ticker_cfg['theme'] : 'red';
+$ticker_motion = in_array( $ticker_cfg['motion'] ?? 'scroll', array( 'scroll', 'auto' ), true ) ? (string) $ticker_cfg['motion'] : 'scroll';
+$ticker_speed  = min( 60, max( 10, (int) ( $ticker_cfg['speed'] ?? 26 ) ) );
 
 if ( ! empty( $ticker_cfg['enabled'] ) && '' !== $ticker_txt ) :
 	$ticker_parts = array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n|\s*\|\s*/', $ticker_txt ) ?: array() ) ) );
@@ -179,18 +180,16 @@ if ( ! empty( $ticker_cfg['enabled'] ) && '' !== $ticker_txt ) :
 	$ticker_repeat_unit = implode( '   ◆   ', $ticker_parts );
 	?>
 	<!-- 1B. HERO PROMO MARQUEE TICKER -->
-	<div class="hticker hticker--<?php echo esc_attr( $ticker_theme ); ?>" data-hero-ticker style="--ticker-duration: <?php echo esc_attr( (string) $ticker_speed ); ?>s;">
+	<div class="hticker hticker--<?php echo esc_attr( $ticker_theme ); ?>" data-hero-ticker data-motion="<?php echo esc_attr( $ticker_motion ); ?>" style="--ticker-duration: <?php echo esc_attr( (string) $ticker_speed ); ?>s;">
 		<div class="container hticker__shell">
 			<?php if ( '' !== $ticker_badge ) : ?>
 				<span class="hticker__badge"><?php echo esc_html( $ticker_badge ); ?></span>
 			<?php endif; ?>
 
 			<div class="hticker__viewport">
-				<div class="hticker__track">
+				<div class="hticker__track" data-ticker-track>
 					<div class="hticker__group">
 						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
-						<span class="hticker__sep" aria-hidden="true">◆</span>
-						<span class="hticker__item" aria-hidden="true"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
 						<span class="hticker__sep" aria-hidden="true">◆</span>
 						<span class="hticker__item" aria-hidden="true"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
 						<span class="hticker__sep" aria-hidden="true">◆</span>
@@ -198,6 +197,10 @@ if ( ! empty( $ticker_cfg['enabled'] ) && '' !== $ticker_txt ) :
 					<div class="hticker__group" aria-hidden="true">
 						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
 						<span class="hticker__sep">◆</span>
+						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep">◆</span>
+					</div>
+					<div class="hticker__group" aria-hidden="true">
 						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
 						<span class="hticker__sep">◆</span>
 						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>

@@ -2913,23 +2913,46 @@ textarea.field__control {
   outline-offset: 2px;
 }
 
-@keyframes hticker-rtl {
+@keyframes hticker-rtl-scroll {
   0% {
     transform: translate3d(0, 0, 0);
   }
   100% {
-    transform: translate3d(50%, 0, 0);
+    transform: translate3d(66.6667%, 0, 0);
+  }
+}
+
+@keyframes hticker-rtl-auto {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(33.3333%, 0, 0);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hticker__track {
-    animation: hticker-rtl var(--ticker-duration, 26s) linear infinite;
+  .hticker[data-motion="auto"]:not(.is-paused) .hticker__track {
+    animation: hticker-rtl-auto var(--ticker-duration, 26s) linear infinite;
   }
-  .hticker:hover .hticker__track,
-  .hticker:focus-within .hticker__track,
-  .hticker.is-paused .hticker__track {
+  .hticker[data-motion="auto"]:hover .hticker__track,
+  .hticker[data-motion="auto"]:focus-within .hticker__track {
     animation-play-state: paused;
+  }
+
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    .hticker[data-motion="scroll"]:not(.is-paused) .hticker__track {
+      animation: hticker-rtl-scroll linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0% 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hticker__track {
+    animation: none !important;
+    transform: none !important;
   }
 }
 

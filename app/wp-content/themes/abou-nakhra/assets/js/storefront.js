@@ -435,11 +435,56 @@
   document.querySelectorAll('[data-hero-ticker]').forEach((ticker) => {
     const toggle = ticker.querySelector('[data-ticker-toggle]');
     const ico = toggle ? toggle.querySelector('.hticker__toggle-ico') : null;
+    const track = ticker.querySelector('[data-ticker-track]');
+    const motion = ticker.getAttribute('data-motion') || 'scroll';
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const nativeScrollSupported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      && CSS.supports('(animation-timeline: scroll()) and (animation-range: 0% 100%)');
+
+    function syncScrollFallback() {
+      if (!track || ticker.classList.contains('is-paused') || reduced) return;
+      const docEl = document.documentElement;
+      const maxScroll = Math.max(1, (docEl.scrollHeight || 0) - window.innerHeight);
+      const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      track.style.transform = `translate3d(${(progress * 66.6667).toFixed(4)}%, 0, 0)`;
+    }
+
+    if (motion === 'scroll' && !nativeScrollSupported && !reduced && track) {
+      let ticking = false;
+      const onScroll = () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(() => {
+          syncScrollFallback();
+          ticking = false;
+        });
+      };
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              window.addEventListener('scroll', onScroll, { passive: true });
+              syncScrollFallback();
+            } else {
+              window.removeEventListener('scroll', onScroll);
+            }
+          });
+        }, { threshold: 0 });
+        io.observe(ticker);
+      } else {
+        window.addEventListener('scroll', onScroll, { passive: true });
+      }
+      syncScrollFallback();
+    }
+
     if (!toggle) return;
     toggle.addEventListener('click', () => {
       const paused = ticker.classList.toggle('is-paused');
       toggle.setAttribute('aria-label', paused ? 'تشغيل الشريط المتحرك' : 'إيقاف الشريط المتحرك مؤقتاً');
       if (ico) ico.textContent = paused ? '▶' : '⏸';
+      if (!paused && motion === 'scroll' && !nativeScrollSupported) {
+        syncScrollFallback();
+      }
     });
   });
 })();
