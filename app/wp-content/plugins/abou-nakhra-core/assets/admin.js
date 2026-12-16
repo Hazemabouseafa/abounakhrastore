@@ -350,4 +350,62 @@
       colorRegistry[scopeId](colors);
     }
   };
+
+  const tickerEditor = document.querySelector('[data-ticker-editor]');
+  if (tickerEditor) {
+    const textInput = document.getElementById('an-ticker-text');
+    const badgeInput = document.getElementById('an-ticker-badge');
+    const themeSel = tickerEditor.querySelector('[data-ticker-theme]');
+    const previewBox = tickerEditor.querySelector('[data-ticker-preview]');
+    const previewBadge = tickerEditor.querySelector('[data-preview-badge]');
+    const previewText = tickerEditor.querySelector('[data-preview-text]');
+    let activeInput = textInput;
+
+    [textInput, badgeInput].forEach((inp) => {
+      if (!inp) return;
+      inp.addEventListener('focus', () => {
+        activeInput = inp;
+      });
+      inp.addEventListener('input', refreshTickerPreview);
+    });
+    if (themeSel) {
+      themeSel.addEventListener('change', refreshTickerPreview);
+    }
+
+    function refreshTickerPreview() {
+      if (previewText && textInput) {
+        previewText.textContent = textInput.value.trim() || 'اكتب نص الشريط المتحرك...';
+      }
+      if (previewBadge && badgeInput) {
+        const bVal = badgeInput.value.trim();
+        previewBadge.textContent = bVal;
+        previewBadge.style.display = bVal ? '' : 'none';
+      }
+      if (previewBox && themeSel) {
+        previewBox.className = `an-ticker-preview an-ticker-preview--${themeSel.value}`;
+      }
+    }
+
+    tickerEditor.querySelectorAll('[data-emoji-insert]').forEach((ebtn) => {
+      ebtn.addEventListener('click', () => {
+        const emoji = ebtn.getAttribute('data-emoji-insert') || '';
+        const target = activeInput || textInput;
+        if (!target || !emoji) return;
+        const start = typeof target.selectionStart === 'number' ? target.selectionStart : target.value.length;
+        const end = typeof target.selectionEnd === 'number' ? target.selectionEnd : start;
+        const before = target.value.slice(0, start);
+        const after = target.value.slice(end);
+        const padLeft = before && !/\s$/.test(before) ? ' ' : '';
+        const padRight = after && !/^\s/.test(after) ? ' ' : '';
+        const insertStr = padLeft + emoji + padRight;
+        target.value = before + insertStr + after;
+        const caret = before.length + insertStr.length;
+        target.focus();
+        if (typeof target.setSelectionRange === 'function') {
+          target.setSelectionRange(caret, caret);
+        }
+        refreshTickerPreview();
+      });
+    });
+  }
 })();

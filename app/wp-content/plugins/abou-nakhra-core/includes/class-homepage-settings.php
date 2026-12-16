@@ -146,6 +146,13 @@ class Abou_Nakhra_Homepage_Settings {
 				'source'   => 'newest',
 				'limit'    => 8,
 			),
+			'hero_ticker' => array(
+				'enabled' => true,
+				'badge'   => '🔥 عروض حصرية',
+				'text'    => '🔥 الحق آخر عروض الأجهزة الكهربائية عندنا بأسعار حصرية ⚡ خصومات لفترة محدودة على أدوات المطبخ وأواني الطهي ✨ الشحن متاح داخل أسوان 🚚',
+				'theme'   => 'royal',
+				'speed'   => 26,
+			),
 		);
 	}
 
@@ -176,6 +183,26 @@ class Abou_Nakhra_Homepage_Settings {
 			}
 		}
 		return $merged;
+	}
+
+	/**
+	 * Restore numeric emoji entities if wpdb encoded 4-byte UTF-8 under legacy charset config.
+	 */
+	public static function decode_emoji_text( string $text ): string {
+		if ( '' === $text || false === strpos( $text, '&#' ) ) {
+			return $text;
+		}
+		return (string) preg_replace_callback(
+			'/&#x([0-9a-fA-F]{4,6});/',
+			static function ( array $m ): string {
+				$cp = hexdec( $m[1] );
+				if ( $cp >= 0x2000 && $cp <= 0x10FFFF && function_exists( 'mb_chr' ) ) {
+					return (string) mb_chr( $cp, 'UTF-8' );
+				}
+				return $m[0];
+			},
+			$text
+		);
 	}
 
 	public static function update_section( string $section, array $data ): array {

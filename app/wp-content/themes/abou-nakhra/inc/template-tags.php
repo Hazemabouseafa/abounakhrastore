@@ -56,6 +56,13 @@ function abou_nakhra_get_homepage_data(): array {
 		'spotlight'    => array( 'eyebrow' => 'المنظفات والعناية', 'title' => 'نظافة البيت', 'desc' => 'كل مستلزمات التنظيف اليومية بأسعار في المتناول وجودة مضمونة.', 'btn_text' => 'عرض الكل', 'cat_slug' => 'cleaning', 'custom_url' => '', 'limit' => 6, 'product_ids' => array() ),
 		'tiles'        => array(),
 		'new_rail'     => array( 'title' => 'وصل حديثًا', 'subtitle' => 'أحدث ما أضفناه للسنتر', 'source' => 'newest', 'limit' => 8 ),
+		'hero_ticker'  => array(
+			'enabled' => true,
+			'badge'   => '🔥 عروض حصرية',
+			'text'    => '🔥 الحق آخر عروض الأجهزة الكهربائية عندنا بأسعار حصرية ⚡ خصومات لفترة محدودة على أدوات المطبخ وأواني الطهي ✨ الشحن متاح داخل أسوان 🚚',
+			'theme'   => 'royal',
+			'speed'   => 26,
+		),
 	);
 }
 

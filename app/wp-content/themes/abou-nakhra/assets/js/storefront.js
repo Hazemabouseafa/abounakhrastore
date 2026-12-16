@@ -431,4 +431,15 @@
       }
     });
   }
+
+  document.querySelectorAll('[data-hero-ticker]').forEach((ticker) => {
+    const toggle = ticker.querySelector('[data-ticker-toggle]');
+    const ico = toggle ? toggle.querySelector('.hticker__toggle-ico') : null;
+    if (!toggle) return;
+    toggle.addEventListener('click', () => {
+      const paused = ticker.classList.toggle('is-paused');
+      toggle.setAttribute('aria-label', paused ? 'تشغيل الشريط المتحرك' : 'إيقاف الشريط المتحرك مؤقتاً');
+      if (ico) ico.textContent = paused ? '▶' : '⏸';
+    });
+  });
 })();

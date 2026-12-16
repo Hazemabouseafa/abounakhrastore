@@ -16,6 +16,7 @@ class Abou_Nakhra_Admin_Customizer {
 		add_action( 'admin_post_an_delete_category_quick', array( __CLASS__, 'handle_delete_category' ) );
 		add_action( 'admin_post_an_save_cats_section', array( __CLASS__, 'handle_save_cats_section' ) );
 		add_action( 'admin_post_an_save_hero', array( __CLASS__, 'handle_save_hero' ) );
+		add_action( 'admin_post_an_save_hero_ticker', array( __CLASS__, 'handle_save_hero_ticker' ) );
 		add_action( 'admin_post_an_save_carousels', array( __CLASS__, 'handle_save_carousels' ) );
 		add_action( 'admin_post_an_save_spotlight', array( __CLASS__, 'handle_save_spotlight' ) );
 		add_action( 'admin_post_an_save_tiles', array( __CLASS__, 'handle_save_tiles' ) );
@@ -302,6 +303,111 @@ class Abou_Nakhra_Admin_Customizer {
 				</div>
 
 				<p style="margin-top:16px;"><button type="submit" class="button button-primary button-large">حفظ تعديلات الهيرو سيكشن</button></p>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render Post-Hero Moving Promo Marquee Ticker Editor with built-in Emoji Picker.
+	 */
+	public static function render_ticker_panel(): void {
+		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+			return;
+		}
+		$hp     = Abou_Nakhra_Homepage_Settings::get_all();
+		$ticker = isset( $hp['hero_ticker'] ) && is_array( $hp['hero_ticker'] ) ? $hp['hero_ticker'] : array();
+		$enabled = ! empty( $ticker['enabled'] );
+		$badge   = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['badge'] ?? '🔥 عروض حصرية' ) );
+		$text    = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['text'] ?? '' ) );
+		$theme   = in_array( $ticker['theme'] ?? 'royal', array( 'royal', 'red', 'dark' ), true ) ? (string) $ticker['theme'] : 'royal';
+		$speed   = min( 60, max( 10, (int) ( $ticker['speed'] ?? 26 ) ) );
+
+		$emoji_groups = array(
+			'عروض وتخفيضات' => array( '🔥', '⚡', '💥', '🎉', '✨', '💎', '🏷️', '💯', '🎁', '🛍️', '📢', '🚨' ),
+			'أجهزة ومطبخ ومنزل' => array( '🏠', '🍳', '🧊', '📺', '🔌', '🍲', '☕', '🍽️', '🧼', '🧹', '🛋️', '💡' ),
+			'شحن وثقة وتنبيه' => array( '🚚', '📦', '📍', '💬', '📞', '✅', '⭐', '⏰', '💛', '🇪🇬', '❤️', '👏' ),
+		);
+		?>
+		<div class="an-card an-ticker-editor" data-ticker-editor>
+			<h2>الشريط المتحرك بعد الهيرو سيكشن (تنويه وعروض متحركة)</h2>
+			<p class="description">يظهر مباشرة أسفل الهيرو سيكشن في الصفحة الرئيسية كنص متحرك واضح وجذاب. يمكنك كتابة العروض وإضافة الـ Emojis بضغطة زر.</p>
+
+			<div class="an-ticker-preview-wrap">
+				<div class="an-ticker-preview-label">معاينة حية للشريط:</div>
+				<div class="an-ticker-preview an-ticker-preview--<?php echo esc_attr( $theme ); ?>" data-ticker-preview>
+					<span class="an-ticker-preview__badge" data-preview-badge style="<?php echo '' === trim( $badge ) ? 'display:none;' : ''; ?>"><?php echo esc_html( $badge ); ?></span>
+					<div class="an-ticker-preview__viewport">
+						<span class="an-ticker-preview__text" data-preview-text><?php echo esc_html( $text ); ?></span>
+					</div>
+				</div>
+			</div>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:16px;">
+				<?php wp_nonce_field( 'an_save_hero_ticker' ); ?>
+				<input type="hidden" name="action" value="an_save_hero_ticker">
+
+				<table class="form-table">
+					<tr>
+						<th>حالة الشريط</th>
+						<td>
+							<label><input type="checkbox" name="hero_ticker[enabled]" value="1" <?php checked( $enabled ); ?>> تفعيل وإظهار الشريط المتحرك بعد الهيرو سيكشن</label>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="an-ticker-badge">الشارة الجانبية (اختياري)</label></th>
+						<td>
+							<input id="an-ticker-badge" type="text" class="regular-text" name="hero_ticker[badge]" value="<?php echo esc_attr( $badge ); ?>" placeholder="مثال: 🔥 عروض الآن">
+							<p class="description">تظهر بجانب النص المتحرك. اتركها فارغة لإخفائها وعرض النص المتحرك فقط.</p>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="an-ticker-text">نص الشريط المتحرك (مع Emojis) *</label></th>
+						<td>
+							<textarea id="an-ticker-text" name="hero_ticker[text]" rows="3" class="large-text" required placeholder="مثال: 🔥 الحق آخر عروض الأجهزة الكهربائية عندنا بأسعار حصرية ⚡"><?php echo esc_textarea( $text ); ?></textarea>
+							<p class="description">نصيحة: افصل بين أكثر من رسالة باستخدام علامة <code>|</code> ليتم فصلها تلقائياً برمز جمالي داخل الشريط المتحرك.</p>
+
+							<div class="an-emoji-picker" data-emoji-picker>
+								<div class="an-emoji-picker__head">
+									<strong>لوحة إضافة Emojis مع النص</strong>
+									<span class="description">اضغط في مربع النص أعلاه (أو الشارة الجانبية) ثم اختر أي Emoji لإدراجه فوراً:</span>
+								</div>
+								<?php foreach ( $emoji_groups as $group_label => $emojis ) : ?>
+									<div class="an-emoji-group">
+										<span class="an-emoji-group__label"><?php echo esc_html( $group_label ); ?>:</span>
+										<div class="an-emoji-grid">
+											<?php foreach ( $emojis as $emo ) : ?>
+												<button type="button" class="button an-emoji-btn" data-emoji-insert="<?php echo esc_attr( $emo ); ?>" title="إدراج <?php echo esc_attr( $emo ); ?>"><?php echo esc_html( $emo ); ?></button>
+											<?php endforeach; ?>
+										</div>
+									</div>
+								<?php endforeach; ?>
+							</div>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="an-ticker-theme">لون وخلفية الشريط</label></th>
+						<td>
+							<select id="an-ticker-theme" name="hero_ticker[theme]" data-ticker-theme>
+								<option value="royal" <?php selected( $theme, 'royal' ); ?>>أزرق سنتر أبو نخرة الملكي + لمسة ذهبية</option>
+								<option value="red" <?php selected( $theme, 'red' ); ?>>أحمر العروض القوية (ملفت للانتباه)</option>
+								<option value="dark" <?php selected( $theme, 'dark' ); ?>>كحلي داكن فاخر</option>
+							</select>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="an-ticker-speed">سرعة حركة النص</label></th>
+						<td>
+							<select id="an-ticker-speed" name="hero_ticker[speed]" data-ticker-speed>
+								<option value="18" <?php selected( $speed, 18 ); ?>>سريعة (18 ثانية)</option>
+								<option value="26" <?php selected( $speed, 26 ); ?>>متوسطة ومريحة للقراءة — موصى به (26 ثانية)</option>
+								<option value="38" <?php selected( $speed, 38 ); ?>>هادئة (38 ثانية)</option>
+							</select>
+						</td>
+					</tr>
+				</table>
+
+				<p style="margin-top:16px;"><button type="submit" class="button button-primary button-large">حفظ ونشر الشريط المتحرك الآن</button></p>
 			</form>
 		</div>
 		<?php
@@ -833,6 +939,32 @@ class Abou_Nakhra_Admin_Customizer {
 		);
 
 		wp_safe_redirect( self::dashboard_tab_url( 'hero', array( 'an_notice' => rawurlencode( 'تم حفظ تعديلات الهيرو سيكشن بنجاح.' ) ) ) );
+		exit;
+	}
+
+	public static function handle_save_hero_ticker(): void {
+		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+			wp_die( 'غير مصرح.', 403 );
+		}
+		check_admin_referer( 'an_save_hero_ticker' );
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$in    = isset( $_POST['hero_ticker'] ) && is_array( $_POST['hero_ticker'] ) ? wp_unslash( $_POST['hero_ticker'] ) : array();
+		$theme = in_array( $in['theme'] ?? 'royal', array( 'royal', 'red', 'dark' ), true ) ? (string) $in['theme'] : 'royal';
+		$speed = min( 60, max( 10, absint( $in['speed'] ?? 26 ) ) );
+
+		Abou_Nakhra_Homepage_Settings::update_section(
+			'hero_ticker',
+			array(
+				'enabled' => ! empty( $in['enabled'] ),
+				'badge'   => sanitize_text_field( (string) ( $in['badge'] ?? '' ) ),
+				'text'    => sanitize_textarea_field( (string) ( $in['text'] ?? '' ) ),
+				'theme'   => $theme,
+				'speed'   => $speed,
+			)
+		);
+
+		wp_safe_redirect( self::dashboard_tab_url( 'ticker', array( 'an_notice' => rawurlencode( 'تم حفظ الشريط المتحرك بعد الهيرو بنجاح.' ) ) ) );
 		exit;
 	}
 

@@ -2815,3 +2815,140 @@ textarea.field__control {
     gap: 6px;
   }
 }
+
+/* Post-Hero Moving Promo Marquee Ticker */
+.hticker {
+  position: relative;
+  color: #fff;
+  font-family: var(--font-display);
+  border-top: 1px solid rgba(255, 255, 255, .18);
+  border-bottom: 2px solid rgba(249, 185, 63, .55);
+  box-shadow: 0 8px 24px -14px rgba(2, 20, 40, .55);
+  overflow-x: clip;
+}
+.hticker--royal {
+  background: linear-gradient(90deg, #04203f 0%, #07518a 50%, #04203f 100%);
+}
+.hticker--red {
+  background: linear-gradient(90deg, #8f1020 0%, #d71932 50%, #8f1020 100%);
+  border-bottom-color: rgba(255, 255, 255, .45);
+}
+.hticker--dark {
+  background: linear-gradient(90deg, #0b1320 0%, #1d283a 50%, #0b1320 100%);
+}
+.hticker__shell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding-block: 8px;
+}
+.hticker__badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--yellow-400);
+  color: var(--ink);
+  font-size: .82rem;
+  font-weight: 800;
+  padding: 5px 13px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .2);
+}
+.hticker__viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.hticker__track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+}
+.hticker__group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.hticker__item {
+  font-size: clamp(.95rem, .86rem + .32vw, 1.12rem);
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
+  padding-inline: 18px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .25);
+}
+.hticker__sep {
+  color: var(--yellow-400);
+  font-size: .8rem;
+  opacity: .9;
+  padding-inline: 8px;
+}
+.hticker__toggle {
+  flex-shrink: 0;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .32);
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .85rem;
+  transition: background-color var(--t-fast), border-color var(--t-fast);
+}
+.hticker__toggle:hover {
+  background: rgba(255, 255, 255, .24);
+  border-color: var(--yellow-400);
+}
+.hticker__toggle:focus-visible {
+  outline: 3px solid var(--yellow-400);
+  outline-offset: 2px;
+}
+
+@keyframes hticker-rtl {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(50%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hticker__track {
+    animation: hticker-rtl var(--ticker-duration, 26s) linear infinite;
+  }
+  .hticker:hover .hticker__track,
+  .hticker:focus-within .hticker__track,
+  .hticker.is-paused .hticker__track {
+    animation-play-state: paused;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .hticker__shell {
+    gap: 8px;
+    min-height: 44px;
+    padding-block: 6px;
+  }
+  .hticker__badge {
+    font-size: .74rem;
+    padding: 4px 10px;
+  }
+  .hticker__item {
+    font-size: .9rem;
+    padding-inline: 12px;
+  }
+  .hticker__toggle {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}

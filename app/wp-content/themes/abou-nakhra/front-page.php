@@ -159,6 +159,61 @@ $resolve_link = static function ( string $cat_slug, string $custom_url ) use ( $
 	</div>
 </section>
 
+<?php
+$ticker_cfg = isset( $hp['hero_ticker'] ) && is_array( $hp['hero_ticker'] ) ? $hp['hero_ticker'] : array();
+$ticker_raw = (string) ( $ticker_cfg['text'] ?? '' );
+$ticker_txt = class_exists( 'Abou_Nakhra_Homepage_Settings' )
+	? trim( Abou_Nakhra_Homepage_Settings::decode_emoji_text( $ticker_raw ) )
+	: trim( $ticker_raw );
+$ticker_badge = class_exists( 'Abou_Nakhra_Homepage_Settings' )
+	? trim( Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker_cfg['badge'] ?? '' ) ) )
+	: trim( (string) ( $ticker_cfg['badge'] ?? '' ) );
+$ticker_theme = in_array( $ticker_cfg['theme'] ?? 'royal', array( 'royal', 'red', 'dark' ), true ) ? (string) $ticker_cfg['theme'] : 'royal';
+$ticker_speed = min( 60, max( 10, (int) ( $ticker_cfg['speed'] ?? 26 ) ) );
+
+if ( ! empty( $ticker_cfg['enabled'] ) && '' !== $ticker_txt ) :
+	$ticker_parts = array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n|\s*\|\s*/', $ticker_txt ) ?: array() ) ) );
+	if ( empty( $ticker_parts ) ) {
+		$ticker_parts = array( $ticker_txt );
+	}
+	$ticker_repeat_unit = implode( '   ◆   ', $ticker_parts );
+	?>
+	<!-- 1B. HERO PROMO MARQUEE TICKER -->
+	<div class="hticker hticker--<?php echo esc_attr( $ticker_theme ); ?>" data-hero-ticker style="--ticker-duration: <?php echo esc_attr( (string) $ticker_speed ); ?>s;">
+		<div class="container hticker__shell">
+			<?php if ( '' !== $ticker_badge ) : ?>
+				<span class="hticker__badge"><?php echo esc_html( $ticker_badge ); ?></span>
+			<?php endif; ?>
+
+			<div class="hticker__viewport">
+				<div class="hticker__track">
+					<div class="hticker__group">
+						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep" aria-hidden="true">◆</span>
+						<span class="hticker__item" aria-hidden="true"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep" aria-hidden="true">◆</span>
+						<span class="hticker__item" aria-hidden="true"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep" aria-hidden="true">◆</span>
+					</div>
+					<div class="hticker__group" aria-hidden="true">
+						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep">◆</span>
+						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep">◆</span>
+						<span class="hticker__item"><?php echo esc_html( $ticker_repeat_unit ); ?></span>
+						<span class="hticker__sep">◆</span>
+					</div>
+				</div>
+			</div>
+
+			<button type="button" class="hticker__toggle" data-ticker-toggle aria-label="إيقاف الشريط المتحرك مؤقتاً" title="إيقاف / تشغيل الشريط">
+				<span class="hticker__toggle-ico" aria-hidden="true">⏸</span>
+				<span class="visually-hidden">إيقاف أو تشغيل الشريط المتحرك</span>
+			</button>
+		</div>
+	</div>
+<?php endif; ?>
+
 <!-- 2. SHOP BY CATEGORY ROW -->
 <section class="section section--cats reveal" id="categories">
 	<div class="container">

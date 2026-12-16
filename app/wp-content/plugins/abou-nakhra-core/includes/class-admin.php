@@ -206,7 +206,7 @@ class Abou_Nakhra_Admin {
 				$url = add_query_arg( 'tab', $item['tab'], $url );
 				if ( 'abou-nakhra-dashboard' === $current_page ) {
 					if ( 'hero' === $item['tab'] ) {
-						$is_match = in_array( $current_tab, array( 'hero', 'carousels', 'spotlight', 'tiles' ), true );
+						$is_match = in_array( $current_tab, array( 'hero', 'ticker', 'carousels', 'spotlight', 'tiles' ), true );
 					} else {
 						$is_match = ( $current_tab === $item['tab'] );
 					}
@@ -455,7 +455,7 @@ class Abou_Nakhra_Admin {
 		$dash_search = isset( $_GET['dash_s'] ) ? sanitize_text_field( wp_unslash( $_GET['dash_s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$dash_cat    = isset( $_GET['dash_cat'] ) ? absint( $_GET['dash_cat'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$dash_paged  = max( 1, absint( $_GET['dash_paged'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$allowed_tabs = array( 'products', 'import_url', 'categories', 'hero', 'carousels', 'spotlight', 'tiles' );
+		$allowed_tabs = array( 'products', 'import_url', 'categories', 'hero', 'ticker', 'carousels', 'spotlight', 'tiles' );
 		$active_tab   = sanitize_key( wp_unslash( $_GET['tab'] ?? 'products' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( ! in_array( $active_tab, $allowed_tabs, true ) ) {
 			$active_tab = 'products';
@@ -539,6 +539,13 @@ class Abou_Nakhra_Admin {
 				'desc'  => 'العنوان الرئيسي والأزرار وصور البانر بالرئيسية',
 			),
 			array(
+				'tab'   => 'ticker',
+				'cap'   => 'abou_manage_settings',
+				'icon'  => 'dashicons-megaphone',
+				'title' => 'الشريط المتحرك بعد الهيرو',
+				'desc'  => 'تعديل نص التنويه والعروض المتحرك مع إضافة Emojis',
+			),
+			array(
 				'tab'   => 'carousels',
 				'cap'   => 'abou_manage_settings',
 				'icon'  => 'dashicons-slides',
@@ -593,6 +600,8 @@ class Abou_Nakhra_Admin {
 			Abou_Nakhra_Admin_Customizer::render_categories_panel();
 		} elseif ( 'hero' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
 			Abou_Nakhra_Admin_Customizer::render_hero_panel();
+		} elseif ( 'ticker' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
+			Abou_Nakhra_Admin_Customizer::render_ticker_panel();
 		} elseif ( 'carousels' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {
 			Abou_Nakhra_Admin_Customizer::render_carousels_panel();
 		} elseif ( 'spotlight' === $active_tab && current_user_can( 'abou_manage_settings' ) ) {

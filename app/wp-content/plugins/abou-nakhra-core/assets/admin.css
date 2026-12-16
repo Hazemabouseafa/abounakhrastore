@@ -370,3 +370,109 @@
   color: #b91c1c !important;
   border-color: #fca5a5 !important;
 }
+
+/* Hero Ticker Admin Preview & Emoji Picker */
+.an-ticker-preview-wrap {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.an-ticker-preview-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.an-ticker-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  overflow: hidden;
+  border-bottom: 2px solid #f9b93f;
+}
+
+.an-ticker-preview--royal {
+  background: linear-gradient(90deg, #04203f 0%, #07518a 50%, #04203f 100%);
+}
+
+.an-ticker-preview--red {
+  background: linear-gradient(90deg, #8f1020 0%, #d71932 50%, #8f1020 100%);
+}
+
+.an-ticker-preview--dark {
+  background: linear-gradient(90deg, #0b1320 0%, #1d283a 50%, #0b1320 100%);
+}
+
+.an-ticker-preview__badge {
+  flex-shrink: 0;
+  background: #f9b93f;
+  color: #0d1b2e;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.an-ticker-preview__viewport {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.an-emoji-picker {
+  margin-top: 10px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+
+.an-emoji-picker__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.an-emoji-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.an-emoji-group__label {
+  min-width: 125px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.an-emoji-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.an-emoji-btn {
+  min-width: 38px !important;
+  min-height: 36px !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 4px !important;
+  border-radius: 8px !important;
+}
