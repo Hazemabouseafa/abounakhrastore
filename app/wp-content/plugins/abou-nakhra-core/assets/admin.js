@@ -92,9 +92,14 @@
         setVal('an-imp-short', data.short_description || '');
         setVal('an-imp-desc', data.description || '');
         renderImages(data.images || []);
+        if (typeof window.AbouNakhraSetColors === 'function') {
+          window.AbouNakhraSetColors('url', data.colors || []);
+        }
         if (urlStatus) {
           const imgCount = Array.isArray(data.images) ? data.images.length : 0;
-          urlStatus.textContent = `تم جلب البيانات بنجاح (${imgCount} صورة). راجع البيانات بالأسفل واختر القسم ثم اضغط إضافة ونشر.`;
+          const colCount = Array.isArray(data.colors) ? data.colors.length : 0;
+          const colNote = colCount > 0 ? `، ${colCount} ألوان` : '';
+          urlStatus.textContent = `تم جلب البيانات بنجاح (${imgCount} صورة${colNote}). راجع البيانات والألوان بالأسفل واختر القسم ثم اضغط إضافة ونشر.`;
         }
       } catch (err) {
         if (urlStatus) urlStatus.textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
@@ -152,4 +157,197 @@
       }
     });
   }
+
+  const colorRegistry = {};
+
+  function initColorWidget(widget) {
+    const scope = widget.getAttribute('data-scope') || 'default';
+    const tbody = widget.querySelector('[data-color-tbody]');
+    const table = widget.querySelector('[data-color-table]');
+    const countBadge = widget.querySelector('[data-color-count]');
+    const varOpt = widget.querySelector('[data-color-var-opt]');
+    const customName = widget.querySelector('[data-custom-color-name]');
+    const customHex = widget.querySelector('[data-custom-color-hex]');
+    const addCustomBtn = widget.querySelector('[data-add-custom-color]');
+    const presetBtns = Array.from(widget.querySelectorAll('[data-color-preset]'));
+    if (!tbody || !table) return;
+
+    function normKey(str) {
+      return String(str || '').trim().toLowerCase();
+    }
+
+    function syncState() {
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      const activeNames = new Set();
+
+      rows.forEach((tr, idx) => {
+        const nameInput = tr.querySelector('[data-field="name"]');
+        if (nameInput) {
+          activeNames.add(normKey(nameInput.value));
+        }
+        tr.querySelectorAll('[data-field]').forEach((inp) => {
+          const field = inp.getAttribute('data-field');
+          inp.name = `colors[${idx}][${field}]`;
+        });
+      });
+
+      const n = rows.length;
+      table.style.display = n > 0 ? '' : 'none';
+      if (varOpt) varOpt.style.display = n > 0 ? '' : 'none';
+      if (countBadge) {
+        countBadge.textContent = n === 0 ? 'بدون ألوان' : (n === 1 ? 'لون واحد محدد' : `${n} ألوان محددة`);
+        countBadge.classList.toggle('is-active', n > 0);
+      }
+
+      presetBtns.forEach((pbtn) => {
+        const pname = normKey(pbtn.getAttribute('data-name'));
+        pbtn.classList.toggle('is-selected', activeNames.has(pname));
+      });
+    }
+
+    function findRowByName(name) {
+      const target = normKey(name);
+      return Array.from(tbody.querySelectorAll('tr')).find((tr) => {
+        const inp = tr.querySelector('[data-field="name"]');
+        return inp && normKey(inp.value) === target;
+      }) || null;
+    }
+
+    function addColorRow(item) {
+      const cname = String((item && item.name) || '').trim();
+      if (!cname || findRowByName(cname)) return;
+
+      const chex = /^#[0-9a-f]{6}$/i.test(String((item && item.hex) || '')) ? item.hex : '#9c958e';
+      const tr = document.createElement('tr');
+
+      const tdHex = document.createElement('td');
+      const hexInp = document.createElement('input');
+      hexInp.type = 'color';
+      hexInp.value = chex;
+      hexInp.setAttribute('data-field', 'hex');
+      hexInp.title = 'درجة اللون';
+      tdHex.appendChild(hexInp);
+
+      const tdName = document.createElement('td');
+      const nameInp = document.createElement('input');
+      nameInp.type = 'text';
+      nameInp.value = cname;
+      nameInp.required = true;
+      nameInp.setAttribute('data-field', 'name');
+      nameInp.style.width = '100%';
+      nameInp.addEventListener('input', syncState);
+      tdName.appendChild(nameInp);
+
+      const tdReg = document.createElement('td');
+      const regInp = document.createElement('input');
+      regInp.type = 'number';
+      regInp.step = '0.01';
+      regInp.min = '0';
+      regInp.placeholder = 'الافتراضي';
+      regInp.value = (item && item.regular_price) ? String(item.regular_price) : '';
+      regInp.setAttribute('data-field', 'regular_price');
+      regInp.style.width = '100%';
+      tdReg.appendChild(regInp);
+
+      const tdSale = document.createElement('td');
+      const saleInp = document.createElement('input');
+      saleInp.type = 'number';
+      saleInp.step = '0.01';
+      saleInp.min = '0';
+      saleInp.placeholder = '—';
+      saleInp.value = (item && item.sale_price) ? String(item.sale_price) : '';
+      saleInp.setAttribute('data-field', 'sale_price');
+      saleInp.style.width = '100%';
+      tdSale.appendChild(saleInp);
+
+      const tdStock = document.createElement('td');
+      const stockInp = document.createElement('input');
+      stockInp.type = 'number';
+      stockInp.step = '1';
+      stockInp.min = '0';
+      stockInp.placeholder = 'الافتراضي';
+      stockInp.value = (item && item.stock_qty !== undefined && item.stock_qty !== null && String(item.stock_qty) !== '') ? String(item.stock_qty) : '';
+      stockInp.setAttribute('data-field', 'stock_qty');
+      stockInp.style.width = '100%';
+      tdStock.appendChild(stockInp);
+
+      const tdImg = document.createElement('td');
+      const imgInp = document.createElement('input');
+      imgInp.type = 'url';
+      imgInp.dir = 'ltr';
+      imgInp.placeholder = 'https://... (اختياري)';
+      imgInp.value = (item && item.image) ? String(item.image) : '';
+      imgInp.setAttribute('data-field', 'image');
+      imgInp.style.width = '100%';
+      tdImg.appendChild(imgInp);
+
+      const tdDel = document.createElement('td');
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'button button-small an-color-del-btn';
+      delBtn.textContent = 'حذف';
+      delBtn.addEventListener('click', () => {
+        tr.remove();
+        syncState();
+      });
+      tdDel.appendChild(delBtn);
+
+      tr.append(tdHex, tdName, tdReg, tdSale, tdStock, tdImg, tdDel);
+      tbody.appendChild(tr);
+      syncState();
+    }
+
+    presetBtns.forEach((pbtn) => {
+      pbtn.addEventListener('click', () => {
+        const cname = pbtn.getAttribute('data-name') || '';
+        const chex = pbtn.getAttribute('data-hex') || '#9c958e';
+        const existing = findRowByName(cname);
+        if (existing) {
+          existing.remove();
+          syncState();
+        } else {
+          addColorRow({ name: cname, hex: chex });
+        }
+      });
+    });
+
+    function commitCustomColor() {
+      if (!customName) return;
+      const cname = customName.value.trim();
+      if (!cname) {
+        customName.focus();
+        return;
+      }
+      addColorRow({ name: cname, hex: customHex ? customHex.value : '#07518A' });
+      customName.value = '';
+      customName.focus();
+    }
+
+    if (addCustomBtn) {
+      addCustomBtn.addEventListener('click', commitCustomColor);
+    }
+    if (customName) {
+      customName.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitCustomColor();
+        }
+      });
+    }
+
+    colorRegistry[scope] = function setColors(colors) {
+      tbody.innerHTML = '';
+      if (Array.isArray(colors)) {
+        colors.forEach(addColorRow);
+      }
+      syncState();
+    };
+  }
+
+  document.querySelectorAll('.an-color-widget[data-scope]').forEach(initColorWidget);
+  window.AbouNakhraSetColors = function (scopeId, colors) {
+    if (typeof colorRegistry[scopeId] === 'function') {
+      colorRegistry[scopeId](colors);
+    }
+  };
 })();

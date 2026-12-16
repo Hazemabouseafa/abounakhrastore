@@ -156,8 +156,10 @@ class Abou_Nakhra_Admin {
 		if ( false === strpos( $hook, 'abou-nakhra' ) ) {
 			return;
 		}
-		wp_enqueue_style( 'abou-nakhra-admin', ABOU_NAKHRA_CORE_URL . 'assets/admin.css', array(), ABOU_NAKHRA_CORE_VERSION );
-		wp_enqueue_script( 'abou-nakhra-admin', ABOU_NAKHRA_CORE_URL . 'assets/admin.js', array(), ABOU_NAKHRA_CORE_VERSION, true );
+		$css_file = dirname( __DIR__ ) . '/assets/admin.css';
+		$js_file  = dirname( __DIR__ ) . '/assets/admin.js';
+		wp_enqueue_style( 'abou-nakhra-admin', ABOU_NAKHRA_CORE_URL . 'assets/admin.css', array(), file_exists( $css_file ) ? (string) filemtime( $css_file ) : ABOU_NAKHRA_CORE_VERSION );
+		wp_enqueue_script( 'abou-nakhra-admin', ABOU_NAKHRA_CORE_URL . 'assets/admin.js', array(), file_exists( $js_file ) ? (string) filemtime( $js_file ) : ABOU_NAKHRA_CORE_VERSION, true );
 		wp_localize_script(
 			'abou-nakhra-admin',
 			'AbouNakhraAdmin',
@@ -293,6 +295,7 @@ class Abou_Nakhra_Admin {
 					<label for="an-new-desc"><strong>وصف مختصر (اختياري)</strong></label><br>
 					<input id="an-new-desc" type="text" name="short_description" class="large-text" placeholder="وصف سريع يظهر داخل صفحة المنتج">
 				</p>
+				<?php Abou_Nakhra_Admin_Customizer::render_color_selector_widget( 'quick' ); ?>
 				<div>
 					<button type="submit" class="button button-primary button-large">+ إضافة ونشر المنتج الآن</button>
 				</div>
@@ -348,6 +351,12 @@ class Abou_Nakhra_Admin {
 											<input type="text" form="<?php echo esc_attr( $upd_form ); ?>" name="product_name" value="<?php echo esc_attr( $prod->get_name() ); ?>" class="an-inline-name" required>
 											<div class="description" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:3px;">
 												<code><?php echo esc_html( $prod->get_sku() ?: 'بدون SKU' ); ?></code>
+												<?php
+												$color_label = trim( (string) $prod->get_attribute( 'color' ) );
+												if ( '' !== $color_label ) :
+													?>
+													<span>الألوان: <strong><?php echo esc_html( $color_label ); ?></strong></span>
+												<?php endif; ?>
 												<a href="<?php echo esc_url( get_permalink( $pid ) ); ?>" target="_blank" rel="noopener">عرض بالموقع</a>
 												<a href="<?php echo esc_url( get_edit_post_link( $pid ) ); ?>">تعديل متقدم</a>
 											</div>
@@ -781,78 +790,39 @@ class Abou_Nakhra_Admin {
 		$short_desc    = sanitize_textarea_field( wp_unslash( $_POST['short_description'] ?? '' ) );
 		$sku           = trim( sanitize_text_field( wp_unslash( $_POST['sku'] ?? '' ) ) );
 
-		if ( '' === $name || (float) $reg_price <= 0 ) {
-			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'يرجى إدخال اسم المنتج وسعر أساسي أكبر من صفر.' ), $redirect_base ) );
+		$colors   = Abou_Nakhra_Admin_Customizer::sanitize_posted_colors( $_POST['colors'] ?? array() );
+		$use_vars = ! empty( $_POST['colors_as_variations'] );
+
+		$result = Abou_Nakhra_Admin_Customizer::create_product_with_colors(
+			array(
+				'name'       => $name,
+				'cat_id'     => $cat_id,
+				'reg_price'  => $reg_price,
+				'sale_price' => $sale_price,
+				'stock_qty'  => $stock_qty,
+				'status'     => $status,
+				'short_desc' => $short_desc,
+				'sku'        => $sku,
+			),
+			$colors,
+			array(
+				'colors_as_variations' => $use_vars,
+				'file_input_key'       => 'product_image',
+				'sku_prefix'           => 'AN-',
+				'allow_existing_sku'   => false,
+				'log_action'           => 'إضافة منتج جديد',
+				'log_note'             => 'إضافة مباشرة من لوحة النظرة العامة',
+				'log_source'           => 'quick_add',
+			)
+		);
+
+		if ( empty( $result['ok'] ) ) {
+			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( (string) ( $result['error'] ?? 'تعذر إضافة المنتج.' ) ), $redirect_base ) );
 			exit;
 		}
 
-		if ( '' !== $sale_price && (float) $sale_price >= (float) $reg_price ) {
-			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' ), $redirect_base ) );
-			exit;
-		}
-
-		if ( '' === $sku ) {
-			do {
-				$sku = 'AN-' . strtoupper( substr( wp_generate_password( 6, false, false ), 0, 6 ) );
-			} while ( wc_get_product_id_by_sku( $sku ) > 0 );
-		} elseif ( wc_get_product_id_by_sku( $sku ) > 0 ) {
-			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'كود SKU المدخل مستخدم بالفعل لمنتج آخر.' ), $redirect_base ) );
-			exit;
-		}
-
-		try {
-			$product = new WC_Product_Simple();
-			$product->set_name( $name );
-			$product->set_status( $status );
-			$product->set_catalog_visibility( 'visible' );
-			$product->set_sku( $sku );
-			$product->set_regular_price( $reg_price );
-			if ( '' !== $sale_price ) {
-				$product->set_sale_price( $sale_price );
-			}
-			$product->set_short_description( $short_desc );
-			$product->set_manage_stock( true );
-			$product->set_stock_quantity( $stock_qty );
-			$product->set_stock_status( $stock_qty > 0 ? 'instock' : 'outofstock' );
-			if ( $cat_id > 0 && term_exists( $cat_id, 'product_cat' ) ) {
-				$product->set_category_ids( array( $cat_id ) );
-			}
-
-			$pid = (int) $product->save();
-
-			if ( $pid > 0 ) {
-				$att_id = Abou_Nakhra_Homepage_Settings::handle_image_upload( 'product_image', $pid );
-				if ( $att_id > 0 ) {
-					$product->set_image_id( $att_id );
-					$product->save();
-				}
-			}
-
-			Abou_Nakhra_Inventory::log_movement(
-				$pid,
-				0,
-				$sku,
-				0,
-				$stock_qty,
-				$stock_qty,
-				'إضافة منتج جديد',
-				'إضافة مباشرة من لوحة النظرة العامة',
-				0,
-				'quick_add'
-			);
-
-			wc_delete_product_transients( $pid );
-			if ( $cat_id > 0 ) {
-				clean_term_cache( $cat_id, 'product_cat' );
-				wp_update_term_count_now( array( $cat_id ), 'product_cat' );
-			}
-
-			wp_safe_redirect( add_query_arg( 'an_notice', rawurlencode( 'تمت إضافة المنتج "' . $name . '" بنجاح.' ), $redirect_base ) );
-			exit;
-		} catch ( \Throwable $e ) {
-			wp_safe_redirect( add_query_arg( 'an_error', rawurlencode( 'تعذر إضافة المنتج: ' . $e->getMessage() ), $redirect_base ) );
-			exit;
-		}
+		wp_safe_redirect( add_query_arg( 'an_notice', rawurlencode( 'تمت إضافة المنتج "' . $name . '" بنجاح.' ), $redirect_base ) );
+		exit;
 	}
 
 	public static function handle_quick_product_update(): void {

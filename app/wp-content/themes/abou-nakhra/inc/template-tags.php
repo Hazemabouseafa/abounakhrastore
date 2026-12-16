@@ -103,6 +103,100 @@ function abou_nakhra_query_rail_products( string $source, int $limit = 8 ): arra
 	return wc_get_products( $args );
 }
 
+function abou_nakhra_color_palette_map(): array {
+	return array(
+		'أخضر'      => '#b9d3a4',
+		'أخضر زيتي' => '#6b7f53',
+		'زيتي'      => '#6b7f53',
+		'أحمر'      => '#c8242c',
+		'نبيتي'     => '#7a192a',
+		'رمادي'     => '#9c958e',
+		'رصاصي'     => '#9c958e',
+		'أسود'      => '#1c2026',
+		'ذهبي'      => '#d4af37',
+		'فضي'       => '#c0c5ce',
+		'سيلفر'     => '#c0c5ce',
+		'أزرق'      => '#07518A',
+		'سماوي'     => '#55b4f9',
+		'كحلي'      => '#04203f',
+		'أبيض'      => '#f3f1ec',
+		'أوف وايت'  => '#f7f4ec',
+		'وردي'      => '#f2c9cf',
+		'كشمير'     => '#d7909b',
+		'روز'       => '#e996a7',
+		'بيج'       => '#e5d3b3',
+		'بني'       => '#6e472b',
+		'أصفر'      => '#f9b93f',
+		'برتقالي'   => '#ea6d24',
+		'بنفسجي'    => '#6f42c1',
+		'موف'       => '#8b5fbf',
+		'تركواز'    => '#1fb6aa',
+		'green'     => '#b9d3a4',
+		'olive'     => '#6b7f53',
+		'red'       => '#c8242c',
+		'burgundy'  => '#7a192a',
+		'maroon'    => '#7a192a',
+		'gray'      => '#9c958e',
+		'grey'      => '#9c958e',
+		'black'     => '#1c2026',
+		'gold'      => '#d4af37',
+		'silver'    => '#c0c5ce',
+		'blue'      => '#07518A',
+		'sky'       => '#55b4f9',
+		'navy'      => '#04203f',
+		'white'     => '#f3f1ec',
+		'pink'      => '#f2c9cf',
+		'rose'      => '#e996a7',
+		'beige'     => '#e5d3b3',
+		'cream'     => '#f1ebe1',
+		'brown'     => '#6e472b',
+		'yellow'    => '#f9b93f',
+		'orange'    => '#ea6d24',
+		'purple'    => '#6f42c1',
+		'turquoise' => '#1fb6aa',
+		'teal'      => '#1fb6aa',
+	);
+}
+
+function abou_nakhra_resolve_color_hex( string $color_name, array $custom_map = array() ): string {
+	$clean = trim( $color_name );
+	if ( '' === $clean ) {
+		return '#9c958e';
+	}
+	if ( isset( $custom_map[ $clean ] ) && preg_match( '/^#[0-9a-f]{3,6}$/i', (string) $custom_map[ $clean ] ) ) {
+		return (string) $custom_map[ $clean ];
+	}
+	$map = abou_nakhra_color_palette_map();
+	if ( isset( $map[ $clean ] ) ) {
+		return $map[ $clean ];
+	}
+	$lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $clean ) : strtolower( $clean );
+	if ( isset( $map[ $lower ] ) ) {
+		return $map[ $lower ];
+	}
+	foreach ( $map as $key => $hex ) {
+		if ( false !== mb_strpos( $lower, $key ) ) {
+			return $hex;
+		}
+	}
+	return '#9c958e';
+}
+
+function abou_nakhra_is_dark_hex( string $hex ): bool {
+	$h = ltrim( trim( $hex ), '#' );
+	if ( 3 === strlen( $h ) ) {
+		$h = $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2];
+	}
+	if ( 6 !== strlen( $h ) || ! ctype_xdigit( $h ) ) {
+		return false;
+	}
+	$r   = hexdec( substr( $h, 0, 2 ) );
+	$g   = hexdec( substr( $h, 2, 2 ) );
+	$b   = hexdec( substr( $h, 4, 2 ) );
+	$lum = ( 0.299 * $r + 0.587 * $g + 0.114 * $b ) / 255;
+	return $lum < 0.52;
+}
+
 function abou_nakhra_format_price( float $amount ): string {
 	$decimals = ( floor( $amount ) === $amount ) ? 0 : 2;
 	return number_format_i18n( $amount, $decimals ) . ' ج.م';
@@ -209,21 +303,11 @@ function abou_nakhra_render_product_card( WC_Product $product ): void {
 	$color_hexes = array();
 	$color_attr  = $product->get_attribute( 'color' );
 	if ( '' !== $color_attr ) {
-		$palette_map = array(
-			'أخضر'  => '#b9d3a4',
-			'أحمر'  => '#c8242c',
-			'نبيتي' => '#7a192a',
-			'رمادي' => '#9c958e',
-			'أسود'  => '#1c2026',
-			'ذهبي'  => '#d4af37',
-			'فضي'   => '#c0c5ce',
-			'أزرق'  => '#07518A',
-			'أبيض'  => '#f3f1ec',
-			'وردي'  => '#f2c9cf',
-		);
-		$parts = preg_split( '/\s*[|,]\s*/', $color_attr ) ?: array();
-		foreach ( array_slice( array_filter( array_map( 'trim', $parts ) ), 0, 4 ) as $cname ) {
-			$color_hexes[] = $palette_map[ $cname ] ?? '#9c958e';
+		$custom_hex_map = $product->get_meta( '_an_color_hexes', true );
+		$custom_hex_map = is_array( $custom_hex_map ) ? $custom_hex_map : array();
+		$parts          = preg_split( '/\s*[|,]\s*/', $color_attr ) ?: array();
+		foreach ( array_slice( array_filter( array_map( 'trim', $parts ) ), 0, 6 ) as $cname ) {
+			$color_hexes[] = abou_nakhra_resolve_color_hex( $cname, $custom_hex_map );
 		}
 	}
 	?>

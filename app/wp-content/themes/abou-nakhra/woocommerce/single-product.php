@@ -46,12 +46,18 @@ while ( have_posts() ) :
 			$var = wc_get_product( $cid );
 			if ( $var instanceof WC_Product_Variation ) {
 				$label_parts = array_filter( $var->get_variation_attributes() );
+				$var_img_id  = (int) $var->get_image_id();
+				$var_img_url = $var_img_id ? (string) wp_get_attachment_image_url( $var_img_id, 'woocommerce_single' ) : '';
+				if ( '' !== $var_img_url && ! in_array( $var_img_url, $img_urls, true ) ) {
+					$img_urls[] = $var_img_url;
+				}
 				$variations[] = array(
 					'id'        => $cid,
 					'label'     => ! empty( $label_parts ) ? implode( ' — ', $label_parts ) : ( '#' . $cid ),
 					'price'     => abou_nakhra_format_price( (float) $var->get_price() ),
 					'in_stock'  => $var->is_in_stock(),
 					'color_val' => (string) $var->get_attribute( 'color' ),
+					'img_url'   => $var_img_url,
 				);
 				if ( 0 === $default_vid && $var->is_in_stock() ) {
 					$default_vid = $cid;
@@ -66,21 +72,14 @@ while ( have_posts() ) :
 	$in_stock = $product->is_in_stock();
 	$wished   = class_exists( 'Abou_Nakhra_Wishlist' ) && in_array( $product->get_id(), Abou_Nakhra_Wishlist::get_ids(), true );
 
-	$related_ids = wc_get_related_products( $product->get_id(), 8 );
-	$related     = array_filter( array_map( 'wc_get_product', $related_ids ) );
-
-	$palette_map = array(
-		'أخضر'  => '#b9d3a4',
-		'أحمر'  => '#c8242c',
-		'نبيتي' => '#7a192a',
-		'رمادي' => '#9c958e',
-		'أسود'  => '#1c2026',
-		'ذهبي'  => '#d4af37',
-		'فضي'   => '#c0c5ce',
-		'أزرق'  => '#07518A',
-		'أبيض'  => '#f3f1ec',
-		'وردي'  => '#f2c9cf',
-	);
+	$related_ids    = wc_get_related_products( $product->get_id(), 8 );
+	$related        = array_filter( array_map( 'wc_get_product', $related_ids ) );
+	$custom_hex_map = $product->get_meta( '_an_color_hexes', true );
+	$custom_hex_map = is_array( $custom_hex_map ) ? $custom_hex_map : array();
+	$simple_colors  = '';
+	if ( empty( $variations ) ) {
+		$simple_colors = trim( (string) $product->get_attribute( 'color' ) );
+	}
 	$brand_name = (string) $product->get_meta( '_an_brand', true );
 	$specs_list = $product->get_meta( '_an_specs', true );
 	if ( ! is_array( $specs_list ) ) {
@@ -178,22 +177,39 @@ while ( have_posts() ) :
 
 			<?php if ( ! empty( $variations ) ) : ?>
 				<div>
-					<div class="pdp__label">الخيارات المتاحة:</div>
+					<div class="pdp__label">الخيارات والألوان المتاحة:</div>
 					<div class="swatches">
 						<?php foreach ( $variations as $vi => $v ) : ?>
 							<?php
-							$bg = $palette_map[ $v['color_val'] ] ?? '#e4f2fe';
+							$bg     = abou_nakhra_resolve_color_hex( (string) $v['color_val'], $custom_hex_map );
+							$txt    = abou_nakhra_is_dark_hex( $bg ) ? '#fff' : '#0d1b2e';
 							$is_def = ( $v['id'] === $default_vid || ( 0 === $default_vid && 0 === $vi ) );
 							?>
 							<button
 								type="button"
 								class="swatch <?php echo $is_def ? 'is-active' : ''; ?>"
-								style="--swatch: <?php echo esc_attr( $bg ); ?>;color:<?php echo '#1c2026' === $bg ? '#fff' : '#0d1b2e'; ?>;"
-								data-var-option
+								style="--swatch: <?php echo esc_attr( $bg ); ?>;color:<?php echo esc_attr( $txt ); ?>;"
+								data-var-option="<?php echo esc_attr( $v['label'] ); ?>"
 								data-var-id="<?php echo esc_attr( (string) $v['id'] ); ?>"
 								data-var-price="<?php echo esc_attr( $v['price'] ); ?>"
+								<?php if ( ! empty( $v['img_url'] ) ) : ?>
+									data-var-img="<?php echo esc_url( $v['img_url'] ); ?>"
+								<?php endif; ?>
 								<?php echo ! $v['in_stock'] ? 'disabled' : ''; ?>
 							><?php echo esc_html( $v['label'] ); ?></button>
+						<?php endforeach; ?>
+					</div>
+				</div>
+			<?php elseif ( '' !== $simple_colors ) : ?>
+				<div>
+					<div class="pdp__label">الألوان المتوفرة:</div>
+					<div class="swatches">
+						<?php foreach ( array_filter( array_map( 'trim', preg_split( '/\s*[|,]\s*/', $simple_colors ) ?: array() ) ) as $cname ) : ?>
+							<?php
+							$bg  = abou_nakhra_resolve_color_hex( $cname, $custom_hex_map );
+							$txt = abou_nakhra_is_dark_hex( $bg ) ? '#fff' : '#0d1b2e';
+							?>
+							<span class="swatch is-active" style="--swatch: <?php echo esc_attr( $bg ); ?>;color:<?php echo esc_attr( $txt ); ?>;display:inline-flex;align-items:center;justify-content:center;"><?php echo esc_html( $cname ); ?></span>
 						<?php endforeach; ?>
 					</div>
 				</div>

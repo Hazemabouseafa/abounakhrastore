@@ -358,10 +358,19 @@
       btn.classList.add('is-active');
       const vid = btn.getAttribute('data-var-id');
       const vprice = btn.getAttribute('data-var-price');
+      const vimg = btn.getAttribute('data-var-img');
       const varInput = document.getElementById('an-pdp-variation');
       const priceNow = document.querySelector('.pdp__price .price__now');
       if (varInput && vid) varInput.value = vid;
       if (priceNow && vprice) priceNow.textContent = vprice;
+      if (vimg && pdpGallery) {
+        const slides = Array.from(pdpGallery.querySelectorAll('.gallery__slide img'));
+        const idx = slides.findIndex((im) => im.getAttribute('src') === vimg);
+        if (idx >= 0) {
+          const thumbs = Array.from(pdpGallery.querySelectorAll('.gallery__thumb'));
+          if (thumbs[idx]) thumbs[idx].click();
+        }
+      }
     });
   });
 

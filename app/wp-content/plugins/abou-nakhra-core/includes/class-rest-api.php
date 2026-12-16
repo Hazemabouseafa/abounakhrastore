@@ -244,18 +244,31 @@ class Abou_Nakhra_REST_API {
 			return new WP_REST_Response( array( 'ok' => false, 'error' => 'المنتج غير موجود.' ), 404 );
 		}
 
-		// If adding a variable product directly from catalog card, default to first in-stock variation.
-		if ( $product->is_type( 'variable' ) && 0 === $variation_id ) {
-			foreach ( $product->get_children() as $child_id ) {
-				$v = wc_get_product( $child_id );
-				if ( $v instanceof WC_Product_Variation && $v->is_in_stock() ) {
-					$variation_id = $child_id;
-					$variation    = $v->get_variation_attributes();
-					break;
+		// Populate variation attributes when adding by variation_id alone, or default to first in-stock variation from card click.
+		if ( $product->is_type( 'variable' ) ) {
+			if ( $variation_id > 0 ) {
+				$v = wc_get_product( $variation_id );
+				if ( ! ( $v instanceof WC_Product_Variation ) || (int) $v->get_parent_id() !== $product_id ) {
+					return new WP_REST_Response( array( 'ok' => false, 'error' => 'خيار المنتج المحدد غير صالح.' ), 400 );
 				}
-			}
-			if ( 0 === $variation_id ) {
-				return new WP_REST_Response( array( 'ok' => false, 'error' => 'نفد هذا المنتج بجميع خياراته حالياً.' ), 400 );
+				if ( ! $v->is_in_stock() ) {
+					return new WP_REST_Response( array( 'ok' => false, 'error' => 'نفد هذا الخيار حالياً من المخزون.' ), 400 );
+				}
+				if ( empty( $variation ) ) {
+					$variation = $v->get_variation_attributes();
+				}
+			} else {
+				foreach ( $product->get_children() as $child_id ) {
+					$v = wc_get_product( $child_id );
+					if ( $v instanceof WC_Product_Variation && $v->is_in_stock() ) {
+						$variation_id = $child_id;
+						$variation    = $v->get_variation_attributes();
+						break;
+					}
+				}
+				if ( 0 === $variation_id ) {
+					return new WP_REST_Response( array( 'ok' => false, 'error' => 'نفد هذا المنتج بجميع خياراته حالياً.' ), 400 );
+				}
 			}
 		}
 

@@ -1123,6 +1123,8 @@ class Abou_Nakhra_Admin_Customizer {
 					<textarea id="an-imp-desc" name="description" rows="4" class="large-text"></textarea>
 				</p>
 
+				<?php self::render_color_selector_widget( 'url' ); ?>
+
 				<div class="an-slide-box" style="margin-top:12px;">
 					<h3 style="margin-top:0;">صور المنتج المستخرجة</h3>
 					<div id="an-imp-images-grid" class="an-imp-images-grid">
@@ -1181,21 +1183,260 @@ class Abou_Nakhra_Admin_Customizer {
 			} while ( wc_get_product_id_by_sku( $sku ) > 0 );
 		}
 
+		$colors    = self::sanitize_posted_colors( $_POST['colors'] ?? array() );
+		$use_vars  = ! empty( $_POST['colors_as_variations'] );
+		$main_url  = trim( (string) wp_unslash( $_POST['main_image_url'] ?? '' ) );
+		if ( '' === $main_url ) {
+			$main_url = trim( (string) wp_unslash( $_POST['manual_image_url'] ?? '' ) );
+		}
+		$gallery_urls = isset( $_POST['gallery_image_urls'] ) && is_array( $_POST['gallery_image_urls'] )
+			? array_map( static fn( $u ) => trim( (string) wp_unslash( $u ) ), $_POST['gallery_image_urls'] )
+			: array();
+
+		$result = self::create_product_with_colors(
+			array(
+				'name'        => $name,
+				'cat_id'      => $cat_id,
+				'reg_price'   => $reg_price,
+				'sale_price'  => $sale_price,
+				'stock_qty'   => $stock_qty,
+				'status'      => $status,
+				'short_desc'  => $short_desc,
+				'description' => $full_desc,
+				'sku'         => $sku,
+				'brand'       => $brand,
+				'source_url'  => $source_url,
+			),
+			$colors,
+			array(
+				'colors_as_variations' => $use_vars,
+				'file_input_key'       => 'product_image_file',
+				'main_image_url'       => $main_url,
+				'gallery_image_urls'   => $gallery_urls,
+				'sku_prefix'           => 'AN-URL-',
+				'allow_existing_sku'   => false,
+				'log_action'           => 'استيراد منتج من رابط',
+				'log_note'             => $source_url ? 'المصدر: ' . $source_url : 'استيراد من URL',
+				'log_source'           => 'url_import',
+			)
+		);
+
+		if ( empty( $result['ok'] ) ) {
+			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( (string) ( $result['error'] ?? 'تعذر حفظ المنتج.' ) ) ) ) );
+			exit;
+		}
+
+		wp_safe_redirect(
+			self::dashboard_tab_url(
+				'import_url',
+				array(
+					'imported_pid' => (int) $result['product_id'],
+					'an_notice'    => rawurlencode( 'تم استيراد وإضافة المنتج «' . $name . '» بنجاح.' ),
+				)
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * Preset Arabic color swatches exposed in admin product creation widgets.
+	 */
+	public static function get_preset_colors(): array {
+		return array(
+			'أسود'    => '#1c2026',
+			'أبيض'    => '#f3f1ec',
+			'فضي'     => '#c0c5ce',
+			'رمادي'   => '#9c958e',
+			'أحمر'    => '#c8242c',
+			'نبيتي'   => '#7a192a',
+			'أزرق'    => '#07518A',
+			'سماوي'   => '#55b4f9',
+			'كحلي'    => '#04203f',
+			'أخضر'    => '#b9d3a4',
+			'ذهبي'    => '#d4af37',
+			'بيج'     => '#e5d3b3',
+			'بني'     => '#6e472b',
+			'وردي'    => '#f2c9cf',
+			'برتقالي' => '#ea6d24',
+			'أصفر'    => '#f9b93f',
+			'بنفسجي'  => '#6f42c1',
+			'تركواز'  => '#1fb6aa',
+		);
+	}
+
+	/**
+	 * Reusable multi-color selector widget shared by Quick Add & URL Import panels.
+	 */
+	public static function render_color_selector_widget( string $scope_id ): void {
+		$presets = self::get_preset_colors();
+		?>
+		<div class="an-slide-box an-color-widget" data-scope="<?php echo esc_attr( $scope_id ); ?>" style="margin:12px 0;">
+			<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+				<div>
+					<h3 style="margin:0 0 4px;">ألوان المنتج (اختياري — لو المنتج متطلب ألوان)</h3>
+					<p class="description" style="margin:0;">اختر من الألوان الجاهزة أو أضف لوناً مخصصاً. يمكنك ترك السعر والمخزون فارغين في كل لون ليأخذ سعر ومخزون المنتج الأساسي.</p>
+				</div>
+				<span class="an-color-count-badge" data-color-count>بدون ألوان</span>
+			</div>
+
+			<div class="an-color-presets" role="group" aria-label="الألوان الشائعة">
+				<?php foreach ( $presets as $cname => $chex ) : ?>
+					<button type="button" class="an-color-chip" data-color-preset data-name="<?php echo esc_attr( $cname ); ?>" data-hex="<?php echo esc_attr( $chex ); ?>">
+						<span class="an-color-chip__dot" style="background:<?php echo esc_attr( $chex ); ?>;"></span>
+						<span><?php echo esc_html( $cname ); ?></span>
+					</button>
+				<?php endforeach; ?>
+			</div>
+
+			<div class="an-color-custom-row">
+				<input type="text" class="regular-text" data-custom-color-name placeholder="اسم لون مخصص (مثال: رخامي / جرانيت / موف)">
+				<input type="color" value="#07518A" data-custom-color-hex title="اختر درجة اللون">
+				<button type="button" class="button" data-add-custom-color>+ إضافة لون</button>
+			</div>
+
+			<table class="widefat striped an-color-table" data-color-table style="display:none;margin-top:10px;">
+				<thead>
+					<tr>
+						<th style="width:48px;">اللون</th>
+						<th>اسم اللون</th>
+						<th style="width:110px;">سعر اللون (ج.م)</th>
+						<th style="width:95px;">سعر العرض</th>
+						<th style="width:85px;">المخزون</th>
+						<th>رابط صورة اللون (اختياري)</th>
+						<th style="width:65px;">حذف</th>
+					</tr>
+				</thead>
+				<tbody data-color-tbody></tbody>
+			</table>
+
+			<p class="an-color-variable-opt" data-color-var-opt style="display:none;margin:8px 0 0;">
+				<label>
+					<input type="checkbox" name="colors_as_variations" value="1" checked>
+					حفظ الألوان كخيارات قابلة للاختيار والتبديل في صفحة المنتج (Variations)
+				</label>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Normalizes and deduplicates posted color variation rows from form submission.
+	 */
+	public static function sanitize_posted_colors( $raw_colors ): array {
+		if ( ! is_array( $raw_colors ) ) {
+			return array();
+		}
+
+		$clean_rows = array();
+		$seen_keys  = array();
+
+		foreach ( $raw_colors as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$cname = trim( sanitize_text_field( wp_unslash( (string) ( $row['name'] ?? '' ) ) ) );
+			if ( '' === $cname ) {
+				continue;
+			}
+			$key = function_exists( 'mb_strtolower' ) ? mb_strtolower( $cname ) : strtolower( $cname );
+			if ( isset( $seen_keys[ $key ] ) ) {
+				continue;
+			}
+			$seen_keys[ $key ] = true;
+
+			$hex_raw = trim( sanitize_text_field( wp_unslash( (string) ( $row['hex'] ?? '' ) ) ) );
+			$hex     = sanitize_hex_color( $hex_raw );
+			if ( ! $hex ) {
+				$hex = function_exists( 'abou_nakhra_resolve_color_hex' )
+					? abou_nakhra_resolve_color_hex( $cname )
+					: ( self::get_preset_colors()[ $cname ] ?? '#9c958e' );
+			}
+
+			$reg_raw   = trim( sanitize_text_field( wp_unslash( (string) ( $row['regular_price'] ?? '' ) ) ) );
+			$sale_raw  = trim( sanitize_text_field( wp_unslash( (string) ( $row['sale_price'] ?? '' ) ) ) );
+			$stock_raw = trim( sanitize_text_field( wp_unslash( (string) ( $row['stock_qty'] ?? '' ) ) ) );
+			$img_raw   = trim( (string) wp_unslash( (string) ( $row['image'] ?? '' ) ) );
+
+			$reg_val  = ( '' !== $reg_raw && (float) wc_format_decimal( $reg_raw ) > 0 ) ? wc_format_decimal( $reg_raw ) : '';
+			$sale_val = ( '' !== $sale_raw && (float) wc_format_decimal( $sale_raw ) > 0 ) ? wc_format_decimal( $sale_raw ) : '';
+
+			$clean_rows[] = array(
+				'name'          => $cname,
+				'hex'           => $hex,
+				'regular_price' => $reg_val,
+				'sale_price'    => $sale_val,
+				'stock_qty'     => '' === $stock_raw ? null : max( 0, (int) $stock_raw ),
+				'image'         => '' !== $img_raw ? esc_url_raw( $img_raw ) : '',
+			);
+
+			if ( count( $clean_rows ) >= 20 ) {
+				break;
+			}
+		}
+
+		return $clean_rows;
+	}
+
+	/**
+	 * Shared creator for Simple and Variable-by-Color products across Quick Add & URL Import.
+	 */
+	public static function create_product_with_colors( array $input, array $color_rows, array $options = array() ): array {
+		$name        = (string) ( $input['name'] ?? '' );
+		$cat_id      = absint( $input['cat_id'] ?? 0 );
+		$reg_price   = wc_format_decimal( (string) ( $input['reg_price'] ?? '' ) );
+		$sale_price  = (string) ( $input['sale_price'] ?? '' );
+		$stock_qty   = max( 0, (int) ( $input['stock_qty'] ?? 0 ) );
+		$status      = in_array( $input['status'] ?? 'publish', array( 'publish', 'draft' ), true ) ? $input['status'] : 'publish';
+		$short_desc  = (string) ( $input['short_desc'] ?? '' );
+		$description = (string) ( $input['description'] ?? '' );
+		$sku         = trim( (string) ( $input['sku'] ?? '' ) );
+		$brand       = (string) ( $input['brand'] ?? '' );
+		$source_url  = (string) ( $input['source_url'] ?? '' );
+
+		$sku_prefix         = (string) ( $options['sku_prefix'] ?? 'AN-' );
+		$allow_existing_sku = ! empty( $options['allow_existing_sku'] );
+		$use_variations     = ! empty( $options['colors_as_variations'] ) && ! empty( $color_rows );
+
+		if ( '' === $name || (float) $reg_price <= 0 ) {
+			return array( 'ok' => false, 'error' => 'يرجى إدخال اسم المنتج وسعر أساسي أكبر من صفر.' );
+		}
+		if ( '' !== $sale_price && (float) $sale_price >= (float) $reg_price ) {
+			return array( 'ok' => false, 'error' => 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' );
+		}
+
+		if ( '' === $sku || ( ! $allow_existing_sku && wc_get_product_id_by_sku( $sku ) > 0 ) ) {
+			if ( '' !== $sku && ! $allow_existing_sku && 'AN-' === $sku_prefix ) {
+				return array( 'ok' => false, 'error' => 'كود SKU المدخل مستخدم بالفعل لمنتج آخر.' );
+			}
+			do {
+				$sku = $sku_prefix . strtoupper( substr( wp_generate_password( 6, false, false ), 0, 6 ) );
+			} while ( wc_get_product_id_by_sku( $sku ) > 0 );
+		}
+
 		try {
-			$product = new WC_Product_Simple();
+			$product = $use_variations ? new WC_Product_Variable() : new WC_Product_Simple();
 			$product->set_name( $name );
 			$product->set_status( $status );
 			$product->set_catalog_visibility( 'visible' );
 			$product->set_sku( $sku );
-			$product->set_regular_price( $reg_price );
-			if ( '' !== $sale_price ) {
-				$product->set_sale_price( $sale_price );
-			}
 			$product->set_short_description( $short_desc );
-			$product->set_description( $full_desc );
-			$product->set_manage_stock( true );
-			$product->set_stock_quantity( $stock_qty );
-			$product->set_stock_status( $stock_qty > 0 ? 'instock' : 'outofstock' );
+			if ( '' !== $description ) {
+				$product->set_description( $description );
+			}
+
+			if ( ! $use_variations ) {
+				$product->set_regular_price( $reg_price );
+				if ( '' !== $sale_price ) {
+					$product->set_sale_price( $sale_price );
+				}
+				$product->set_manage_stock( true );
+				$product->set_stock_quantity( $stock_qty );
+				$product->set_stock_status( $stock_qty > 0 ? 'instock' : 'outofstock' );
+			} else {
+				$product->set_manage_stock( false );
+				$product->set_stock_status( 'instock' );
+			}
+
 			if ( $cat_id > 0 && term_exists( $cat_id, 'product_cat' ) ) {
 				$product->set_category_ids( array( $cat_id ) );
 			}
@@ -1206,51 +1447,148 @@ class Abou_Nakhra_Admin_Customizer {
 				$product->update_meta_data( '_an_source_url', $source_url );
 			}
 
-			$pid = (int) $product->save();
-
-			// Handle main product image (uploaded file takes precedence over remote URL).
-			$main_att_id = Abou_Nakhra_Homepage_Settings::handle_image_upload( 'product_image_file', $pid );
-			$main_url    = trim( (string) wp_unslash( $_POST['main_image_url'] ?? '' ) );
-			if ( '' === $main_url ) {
-				$main_url = trim( (string) wp_unslash( $_POST['manual_image_url'] ?? '' ) );
-			}
-			if ( 0 === $main_att_id && '' !== $main_url ) {
-				$main_att_id = Abou_Nakhra_URL_Product_Importer::sideload_image_url( $main_url, $pid );
-			}
-			if ( $main_att_id > 0 ) {
-				$product->set_image_id( $main_att_id );
+			$color_names = array();
+			$color_hexes = array();
+			foreach ( $color_rows as $cr ) {
+				$color_names[]                = $cr['name'];
+				$color_hexes[ $cr['name'] ]   = $cr['hex'];
 			}
 
-			// Handle gallery images (up to 5 additional downloaded images).
-			$gallery_urls = isset( $_POST['gallery_image_urls'] ) && is_array( $_POST['gallery_image_urls'] )
-				? array_map( static fn( $u ) => trim( (string) wp_unslash( $u ) ), $_POST['gallery_image_urls'] )
-				: array();
-			$gallery_ids  = array();
-			foreach ( array_slice( $gallery_urls, 0, 5 ) as $gurl ) {
-				if ( '' === $gurl || $gurl === $main_url ) {
-					continue;
+			if ( ! empty( $color_names ) ) {
+				$attr = new WC_Product_Attribute();
+				$attr->set_name( 'color' );
+				$attr->set_options( $color_names );
+				$attr->set_visible( true );
+				$attr->set_variation( $use_variations );
+				$product->set_attributes( array( $attr ) );
+				$product->update_meta_data( '_an_color_hexes', $color_hexes );
+				if ( $use_variations ) {
+					$product->set_default_attributes( array( 'color' => $color_names[0] ) );
 				}
-				$gid = Abou_Nakhra_URL_Product_Importer::sideload_image_url( $gurl, $pid );
-				if ( $gid > 0 ) {
+			}
+
+			$pid = (int) $product->save();
+			if ( $pid <= 0 ) {
+				return array( 'ok' => false, 'error' => 'تعذر إنشاء سجل المنتج في قاعدة البيانات.' );
+			}
+
+			// Deduplicate remote image downloads across main photo, gallery, and color variants.
+			$url_cache    = array();
+			$resolve_url  = static function ( string $url ) use ( &$url_cache, $pid ): int {
+				$url = trim( $url );
+				if ( '' === $url ) {
+					return 0;
+				}
+				if ( isset( $url_cache[ $url ] ) ) {
+					return $url_cache[ $url ];
+				}
+				$att_id            = Abou_Nakhra_URL_Product_Importer::sideload_image_url( $url, $pid );
+				$url_cache[ $url ] = $att_id;
+				return $att_id;
+			};
+
+			$main_att_id    = 0;
+			$file_input_key = (string) ( $options['file_input_key'] ?? '' );
+			if ( '' !== $file_input_key ) {
+				$main_att_id = Abou_Nakhra_Homepage_Settings::handle_image_upload( $file_input_key, $pid );
+			}
+			$main_url = (string) ( $options['main_image_url'] ?? '' );
+			if ( 0 === $main_att_id && '' !== $main_url ) {
+				$main_att_id = $resolve_url( $main_url );
+			}
+
+			$gallery_ids  = array();
+			$gallery_urls = isset( $options['gallery_image_urls'] ) && is_array( $options['gallery_image_urls'] )
+				? $options['gallery_image_urls']
+				: array();
+			foreach ( array_slice( $gallery_urls, 0, 5 ) as $gurl ) {
+				$gid = $resolve_url( (string) $gurl );
+				if ( $gid > 0 && $gid !== $main_att_id && ! in_array( $gid, $gallery_ids, true ) ) {
 					$gallery_ids[] = $gid;
 				}
+			}
+
+			$logged_stock = $stock_qty;
+			if ( $use_variations ) {
+				$total_var_stock = 0;
+				$any_in_stock    = false;
+
+				foreach ( $color_rows as $idx => $cr ) {
+					$v_reg  = '' !== $cr['regular_price'] ? $cr['regular_price'] : $reg_price;
+					$v_sale = '';
+					if ( '' !== $cr['sale_price'] && (float) $cr['sale_price'] < (float) $v_reg ) {
+						$v_sale = $cr['sale_price'];
+					} elseif ( '' === $cr['regular_price'] && '' !== $sale_price && (float) $sale_price < (float) $v_reg ) {
+						$v_sale = $sale_price;
+					}
+					$v_qty = null !== $cr['stock_qty'] ? (int) $cr['stock_qty'] : $stock_qty;
+
+					$v_sku = $sku . '-C' . ( $idx + 1 );
+					while ( wc_get_product_id_by_sku( $v_sku ) > 0 ) {
+						$v_sku = $sku . '-C' . ( $idx + 1 ) . '-' . strtoupper( substr( wp_generate_password( 3, false, false ), 0, 3 ) );
+					}
+
+					$variation = new WC_Product_Variation();
+					$variation->set_parent_id( $pid );
+					$variation->set_status( 'publish' );
+					$variation->set_attributes( array( 'color' => $cr['name'] ) );
+					$variation->set_sku( $v_sku );
+					$variation->set_regular_price( $v_reg );
+					if ( '' !== $v_sale ) {
+						$variation->set_sale_price( $v_sale );
+					}
+					$variation->set_manage_stock( true );
+					$variation->set_stock_quantity( $v_qty );
+					$variation->set_stock_status( $v_qty > 0 ? 'instock' : 'outofstock' );
+
+					if ( '' !== $cr['image'] ) {
+						$v_img_id = $resolve_url( $cr['image'] );
+						if ( $v_img_id > 0 ) {
+							$variation->set_image_id( $v_img_id );
+							if ( 0 === $main_att_id ) {
+								$main_att_id = $v_img_id;
+							} elseif ( $v_img_id !== $main_att_id && ! in_array( $v_img_id, $gallery_ids, true ) && count( $gallery_ids ) < 8 ) {
+								$gallery_ids[] = $v_img_id;
+							}
+						}
+					} elseif ( $main_att_id > 0 ) {
+						$variation->set_image_id( $main_att_id );
+					}
+
+					$variation->save();
+					$total_var_stock += $v_qty;
+					if ( $v_qty > 0 ) {
+						$any_in_stock = true;
+					}
+				}
+
+				$logged_stock = $total_var_stock;
+				$product->set_stock_status( $any_in_stock ? 'instock' : 'outofstock' );
+			}
+
+			if ( $main_att_id > 0 ) {
+				$product->set_image_id( $main_att_id );
 			}
 			if ( ! empty( $gallery_ids ) ) {
 				$product->set_gallery_image_ids( $gallery_ids );
 			}
 			$product->save();
 
+			if ( $use_variations ) {
+				WC_Product_Variable::sync( $pid );
+			}
+
 			Abou_Nakhra_Inventory::log_movement(
 				$pid,
 				0,
 				$sku,
 				0,
-				$stock_qty,
-				$stock_qty,
-				'استيراد منتج من رابط',
-				$source_url ? 'المصدر: ' . $source_url : 'استيراد من URL',
+				$logged_stock,
+				$logged_stock,
+				(string) ( $options['log_action'] ?? 'إضافة منتج جديد' ),
+				(string) ( $options['log_note'] ?? '' ),
 				0,
-				'url_import'
+				(string) ( $options['log_source'] ?? 'quick_add' )
 			);
 
 			wc_delete_product_transients( $pid );
@@ -1259,19 +1597,15 @@ class Abou_Nakhra_Admin_Customizer {
 				wp_update_term_count_now( array( $cat_id ), 'product_cat' );
 			}
 
-			wp_safe_redirect(
-				self::dashboard_tab_url(
-					'import_url',
-					array(
-						'imported_pid' => $pid,
-						'an_notice'    => rawurlencode( 'تم استيراد وإضافة المنتج «' . $name . '» بنجاح.' ),
-					)
-				)
+			return array(
+				'ok'         => true,
+				'product_id' => $pid,
 			);
-			exit;
 		} catch ( \Throwable $e ) {
-			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( 'تعذر حفظ المنتج المستورد: ' . $e->getMessage() ) ) ) );
-			exit;
+			return array(
+				'ok'    => false,
+				'error' => 'تعذر حفظ المنتج: ' . $e->getMessage(),
+			);
 		}
 	}
 }

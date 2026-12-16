@@ -149,11 +149,63 @@ class Abou_Nakhra_URL_Product_Importer {
 		$compare  = self::parse_price_number( (string) ( $variant['compare_at_price'] ?? '' ) );
 		$prices   = self::resolve_price_pair( $cur, $compare );
 		$imgs     = array();
+		$img_by_id = array();
 		foreach ( (array) ( $p['images'] ?? array() ) as $im ) {
 			if ( ! empty( $im['src'] ) ) {
-				$imgs[] = self::absolutize_url( (string) $im['src'], $source_url );
+				$abs    = self::absolutize_url( (string) $im['src'], $source_url );
+				$imgs[] = $abs;
+				if ( ! empty( $im['id'] ) ) {
+					$img_by_id[ (string) $im['id'] ] = $abs;
+				}
 			}
 		}
+
+		// Detect Shopify color option (option1/option2/option3) & collect color variants.
+		$color_opt_key = '';
+		foreach ( (array) ( $p['options'] ?? array() ) as $opt ) {
+			if ( ! is_array( $opt ) ) {
+				continue;
+			}
+			$oname = strtolower( trim( (string) ( $opt['name'] ?? '' ) ) );
+			if ( preg_match( '/(color|colour|اللون|لون)/iu', $oname ) ) {
+				$pos           = max( 1, min( 3, (int) ( $opt['position'] ?? 1 ) ) );
+				$color_opt_key = 'option' . $pos;
+				break;
+			}
+		}
+
+		$colors_map = array();
+		if ( '' !== $color_opt_key ) {
+			foreach ( (array) ( $p['variants'] ?? array() ) as $v ) {
+				if ( ! is_array( $v ) || empty( $v[ $color_opt_key ] ) ) {
+					continue;
+				}
+				$v_cur    = self::parse_price_number( (string) ( $v['price'] ?? '' ) );
+				$v_comp   = self::parse_price_number( (string) ( $v['compare_at_price'] ?? '' ) );
+				$v_prices = self::resolve_price_pair( $v_cur, $v_comp );
+				$v_img    = '';
+				if ( ! empty( $v['featured_image']['src'] ) ) {
+					$v_img = self::absolutize_url( (string) $v['featured_image']['src'], $source_url );
+				} elseif ( ! empty( $v['image_id'] ) && isset( $img_by_id[ (string) $v['image_id'] ] ) ) {
+					$v_img = $img_by_id[ (string) $v['image_id'] ];
+				}
+				if ( '' !== $v_img ) {
+					$imgs[] = $v_img;
+				}
+				$v_qty = isset( $v['inventory_quantity'] ) && is_numeric( $v['inventory_quantity'] )
+					? (string) max( 0, (int) $v['inventory_quantity'] )
+					: ( ( isset( $v['available'] ) && ! $v['available'] ) ? '0' : '' );
+				self::merge_color_candidate(
+					$colors_map,
+					(string) $v[ $color_opt_key ],
+					$v_img,
+					$v_prices['regular'],
+					$v_prices['sale'],
+					$v_qty
+				);
+			}
+		}
+
 		$desc_html  = wp_kses_post( (string) ( $p['body_html'] ?? '' ) );
 		$short_desc = wp_trim_words( wp_strip_all_tags( $desc_html ), 32, '...' );
 
@@ -168,6 +220,7 @@ class Abou_Nakhra_URL_Product_Importer {
 			'short_description' => $short_desc,
 			'description'       => $desc_html,
 			'images'            => array_values( array_slice( array_unique( array_filter( $imgs ) ), 0, 10 ) ),
+			'colors'            => array_values( $colors_map ),
 		);
 	}
 
@@ -183,6 +236,7 @@ class Abou_Nakhra_URL_Product_Importer {
 		$cur_price   = 0.0;
 		$orig_price  = 0.0;
 		$raw_images  = array();
+		$colors_map  = array();
 
 		$prev = libxml_use_internal_errors( true );
 		$dom  = new DOMDocument();
@@ -231,6 +285,41 @@ class Abou_Nakhra_URL_Product_Importer {
 						$orig_price = $offer_prices['original'];
 					}
 				}
+				if ( ! empty( $product_ld['color'] ) ) {
+					$cvals = is_array( $product_ld['color'] )
+						? $product_ld['color']
+						: preg_split( '/\s*[,|،\/]\s*/u', (string) $product_ld['color'] );
+					foreach ( (array) $cvals as $cv ) {
+						self::merge_color_candidate( $colors_map, is_array( $cv ) ? (string) ( $cv['name'] ?? '' ) : (string) $cv );
+					}
+				}
+				if ( ! empty( $product_ld['hasVariant'] ) && is_array( $product_ld['hasVariant'] ) ) {
+					foreach ( $product_ld['hasVariant'] as $hv ) {
+						if ( ! is_array( $hv ) ) {
+							continue;
+						}
+						$hv_imgs = self::extract_jsonld_images( $hv['image'] ?? null );
+						foreach ( $hv_imgs as $hi ) {
+							$raw_images[] = $hi;
+						}
+						$hv_img_abs = ! empty( $hv_imgs[0] ) ? self::absolutize_url( (string) $hv_imgs[0], $source_url ) : '';
+						$hv_offers  = ! empty( $hv['offers'] ) && is_array( $hv['offers'] ) ? self::extract_jsonld_prices( $hv['offers'] ) : array( 'current' => 0.0, 'original' => 0.0 );
+						$hv_prices  = self::resolve_price_pair( (float) $hv_offers['current'], (float) $hv_offers['original'] );
+						if ( 0.0 === $cur_price && (float) $hv_offers['current'] > 0 ) {
+							$cur_price = (float) $hv_offers['current'];
+						}
+						if ( 0.0 === $orig_price && (float) $hv_offers['original'] > 0 ) {
+							$orig_price = (float) $hv_offers['original'];
+						}
+						$hv_color = $hv['color'] ?? ( $hv['name'] ?? '' );
+						if ( ! empty( $hv['color'] ) ) {
+							$citems = is_array( $hv_color ) ? $hv_color : array( (string) $hv_color );
+							foreach ( $citems as $ci ) {
+								self::merge_color_candidate( $colors_map, (string) $ci, $hv_img_abs, $hv_prices['regular'], $hv_prices['sale'] );
+							}
+						}
+					}
+				}
 			}
 		}
 
@@ -277,6 +366,75 @@ class Abou_Nakhra_URL_Product_Importer {
 		}
 		if ( 0.0 === $orig_price && ! empty( $meta['product:original_price:amount'] ) ) {
 			$orig_price = self::parse_price_number( $meta['product:original_price:amount'] );
+		}
+		foreach ( array( 'product:color', 'og:color' ) as $ck ) {
+			if ( ! empty( $meta[ $ck ] ) ) {
+				foreach ( (array) preg_split( '/\s*[,|،\/]\s*/u', (string) $meta[ $ck ] ) as $mc ) {
+					self::merge_color_candidate( $colors_map, (string) $mc );
+				}
+			}
+		}
+
+		// WooCommerce variations_form JSON extraction
+		$wc_var_nodes = $xpath->query( '//form[contains(@class,"variations_form")]/@data-product_variations' );
+		if ( $wc_var_nodes ) {
+			foreach ( $wc_var_nodes as $vn ) {
+				$decoded_vars = json_decode( html_entity_decode( (string) $vn->textContent, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), true );
+				if ( ! is_array( $decoded_vars ) ) {
+					continue;
+				}
+				foreach ( $decoded_vars as $dv ) {
+					if ( ! is_array( $dv ) || empty( $dv['attributes'] ) || ! is_array( $dv['attributes'] ) ) {
+						continue;
+					}
+					$color_val = '';
+					foreach ( $dv['attributes'] as $ak => $av ) {
+						if ( preg_match( '/(color|colour|لون)/i', (string) $ak ) && '' !== (string) $av ) {
+							$color_val = rawurldecode( (string) $av );
+							break;
+						}
+					}
+					if ( '' === $color_val ) {
+						continue;
+					}
+					$v_cur    = isset( $dv['display_price'] ) ? (float) $dv['display_price'] : 0.0;
+					$v_orig   = isset( $dv['display_regular_price'] ) ? (float) $dv['display_regular_price'] : 0.0;
+					$v_prices = self::resolve_price_pair( $v_cur, $v_orig );
+					$v_img    = '';
+					if ( ! empty( $dv['image']['full_src'] ) ) {
+						$v_img = self::absolutize_url( (string) $dv['image']['full_src'], $source_url );
+					} elseif ( ! empty( $dv['image']['url'] ) ) {
+						$v_img = self::absolutize_url( (string) $dv['image']['url'], $source_url );
+					}
+					if ( '' !== $v_img ) {
+						$raw_images[] = $v_img;
+					}
+					$v_qty = ( isset( $dv['max_qty'] ) && is_numeric( $dv['max_qty'] ) ) ? (string) max( 0, (int) $dv['max_qty'] ) : '';
+					self::merge_color_candidate( $colors_map, $color_val, $v_img, $v_prices['regular'], $v_prices['sale'], $v_qty );
+				}
+			}
+		}
+
+		// DOM fallback for color <select> & swatches
+		$sel_opts = $xpath->query( '//select[contains(translate(@name,"COLOR","color"),"color") or contains(@name,"لون") or contains(translate(@id,"COLOR","color"),"color")]//option' );
+		if ( $sel_opts ) {
+			foreach ( $sel_opts as $opt ) {
+				$oval = trim( (string) $opt->getAttribute( 'value' ) );
+				$otxt = trim( (string) $opt->textContent );
+				if ( '' === $oval ) {
+					continue;
+				}
+				self::merge_color_candidate( $colors_map, '' !== $otxt ? $otxt : rawurldecode( $oval ) );
+			}
+		}
+		$swatch_nodes = $xpath->query( '//*[@data-attribute_name and contains(translate(@data-attribute_name,"COLOR","color"),"color")]//*[@data-value] | //*[contains(@class,"swatches")]//*[contains(@class,"swatch")] | //*[@data-color]' );
+		if ( $swatch_nodes ) {
+			foreach ( $swatch_nodes as $sn ) {
+				$cand = trim( (string) ( $sn->getAttribute( 'data-color' ) ?: ( $sn->getAttribute( 'aria-label' ) ?: ( $sn->getAttribute( 'title' ) ?: $sn->textContent ) ) ) );
+				if ( '' !== $cand ) {
+					self::merge_color_candidate( $colors_map, $cand );
+				}
+			}
 		}
 
 		// 3. DOM fallbacks
@@ -374,7 +532,96 @@ class Abou_Nakhra_URL_Product_Importer {
 			'short_description' => $short_desc,
 			'description'       => $desc,
 			'images'            => $images,
+			'colors'            => array_values( array_slice( $colors_map, 0, 15 ) ),
 		);
+	}
+
+	private static function merge_color_candidate( array &$map, string $raw_name, string $image = '', string $reg_price = '', string $sale_price = '', string $stock_qty = '' ): void {
+		$clean = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $raw_name ) ) );
+		if ( '' === $clean || mb_strlen( $clean ) > 40 ) {
+			return;
+		}
+		$lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $clean ) : strtolower( $clean );
+		if ( preg_match( '/^(اختر|choose|select|none|all|default|غير محدد|--)(\s|$)/iu', $lower ) ) {
+			return;
+		}
+
+		$en_to_ar = array(
+			'black'     => array( 'أسود', '#1c2026' ),
+			'white'     => array( 'أبيض', '#f3f1ec' ),
+			'red'       => array( 'أحمر', '#c8242c' ),
+			'green'     => array( 'أخضر', '#b9d3a4' ),
+			'olive'     => array( 'أخضر زيتي', '#6b7f53' ),
+			'blue'      => array( 'أزرق', '#07518A' ),
+			'sky blue'  => array( 'سماوي', '#55b4f9' ),
+			'sky'       => array( 'سماوي', '#55b4f9' ),
+			'navy'      => array( 'كحلي', '#04203f' ),
+			'dark blue' => array( 'كحلي', '#04203f' ),
+			'gray'      => array( 'رمادي', '#9c958e' ),
+			'grey'      => array( 'رمادي', '#9c958e' ),
+			'silver'    => array( 'فضي', '#c0c5ce' ),
+			'gold'      => array( 'ذهبي', '#d4af37' ),
+			'pink'      => array( 'وردي', '#f2c9cf' ),
+			'rose'      => array( 'روز', '#e996a7' ),
+			'burgundy'  => array( 'نبيتي', '#7a192a' ),
+			'maroon'    => array( 'نبيتي', '#7a192a' ),
+			'beige'     => array( 'بيج', '#e5d3b3' ),
+			'cream'     => array( 'كريمي', '#f1ebe1' ),
+			'brown'     => array( 'بني', '#6e472b' ),
+			'yellow'    => array( 'أصفر', '#f9b93f' ),
+			'orange'    => array( 'برتقالي', '#ea6d24' ),
+			'purple'    => array( 'بنفسجي', '#6f42c1' ),
+			'turquoise' => array( 'تركواز', '#1fb6aa' ),
+			'teal'      => array( 'تركواز', '#1fb6aa' ),
+		);
+
+		$display_name = $clean;
+		$hex          = '#9c958e';
+		if ( isset( $en_to_ar[ $lower ] ) ) {
+			$display_name = $en_to_ar[ $lower ][0];
+			$hex          = $en_to_ar[ $lower ][1];
+		} elseif ( function_exists( 'abou_nakhra_resolve_color_hex' ) ) {
+			$hex = abou_nakhra_resolve_color_hex( $display_name );
+		} else {
+			$ar_palette = array(
+				'أخضر'  => '#b9d3a4', 'أحمر' => '#c8242c', 'نبيتي' => '#7a192a', 'رمادي' => '#9c958e',
+				'أسود'  => '#1c2026', 'ذهبي' => '#d4af37', 'فضي'  => '#c0c5ce', 'أزرق'  => '#07518A',
+				'أبيض'  => '#f3f1ec', 'وردي' => '#f2c9cf', 'كحلي' => '#04203f', 'بيج'   => '#e5d3b3',
+				'بني'   => '#6e472b', 'أصفر' => '#f9b93f', 'سماوي' => '#55b4f9', 'برتقالي' => '#ea6d24',
+				'بنفسجي' => '#6f42c1', 'تركواز' => '#1fb6aa',
+			);
+			foreach ( $ar_palette as $k => $v ) {
+				if ( false !== mb_strpos( $display_name, $k ) ) {
+					$hex = $v;
+					break;
+				}
+			}
+		}
+
+		$key = function_exists( 'mb_strtolower' ) ? mb_strtolower( $display_name ) : strtolower( $display_name );
+		if ( ! isset( $map[ $key ] ) ) {
+			$map[ $key ] = array(
+				'name'          => sanitize_text_field( $display_name ),
+				'hex'           => $hex,
+				'regular_price' => $reg_price,
+				'sale_price'    => $sale_price,
+				'stock_qty'     => $stock_qty,
+				'image'         => $image,
+			);
+		} else {
+			if ( '' === $map[ $key ]['image'] && '' !== $image ) {
+				$map[ $key ]['image'] = $image;
+			}
+			if ( '' === $map[ $key ]['regular_price'] && '' !== $reg_price ) {
+				$map[ $key ]['regular_price'] = $reg_price;
+			}
+			if ( '' === $map[ $key ]['sale_price'] && '' !== $sale_price ) {
+				$map[ $key ]['sale_price'] = $sale_price;
+			}
+			if ( '' === $map[ $key ]['stock_qty'] && '' !== $stock_qty ) {
+				$map[ $key ]['stock_qty'] = $stock_qty;
+			}
+		}
 	}
 
 	private static function find_product_jsonld( array $node ): ?array {
