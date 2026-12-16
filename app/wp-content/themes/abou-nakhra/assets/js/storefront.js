@@ -9,7 +9,9 @@
     if (header) {
       header.classList.toggle('is-scrolled', y > 10);
       if (!document.documentElement.classList.contains('scroll-locked')) {
-        header.classList.toggle('is-unpinned', y > 140 && y > lastY);
+        const unpinned = y > 140 && y > lastY;
+        header.classList.toggle('is-unpinned', unpinned);
+        document.documentElement.classList.toggle('header-unpinned', unpinned);
       }
     }
     lastY = y;
@@ -436,10 +438,34 @@
     const toggle = ticker.querySelector('[data-ticker-toggle]');
     const ico = toggle ? toggle.querySelector('.hticker__toggle-ico') : null;
     const track = ticker.querySelector('[data-ticker-track]');
-    const motion = ticker.getAttribute('data-motion') || 'scroll';
+    const motion = ticker.getAttribute('data-motion') || 'auto';
+    const isSticky = ticker.getAttribute('data-sticky') === '1';
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const nativeScrollSupported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
       && CSS.supports('(animation-timeline: scroll()) and (animation-range: 0% 100%)');
+    const scrollStateSupported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      && CSS.supports('container-type: scroll-state');
+
+    if (isSticky && !scrollStateSupported && 'IntersectionObserver' in window) {
+      let stuckObs = null;
+      const attachStuckObserver = () => {
+        if (stuckObs) stuckObs.disconnect();
+        const topOffset = parseFloat(getComputedStyle(ticker).top) || 0;
+        stuckObs = new IntersectionObserver(
+          ([e]) => {
+            ticker.classList.toggle('is-stuck', e.intersectionRatio < 1 && ticker.getBoundingClientRect().top <= topOffset + 2);
+          },
+          {
+            root: null,
+            threshold: [1],
+            rootMargin: `-${Math.round(topOffset) + 1}px 0px 0px 0px`,
+          }
+        );
+        stuckObs.observe(ticker);
+      };
+      attachStuckObserver();
+      window.addEventListener('resize', attachStuckObserver, { passive: true });
+    }
 
     function syncScrollFallback() {
       if (!track || ticker.classList.contains('is-paused') || reduced) return;

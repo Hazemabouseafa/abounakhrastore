@@ -148,10 +148,11 @@ class Abou_Nakhra_Homepage_Settings {
 			),
 			'hero_ticker' => array(
 				'enabled' => true,
+				'sticky'  => true,
 				'badge'   => '',
 				'text'    => '🔥 الحق آخر عروض الأجهزة الكهربائية عندنا بأسعار حصرية ⚡ خصومات لفترة محدودة على أدوات المطبخ وأواني الطهي ✨ الشحن متاح داخل أسوان 🚚',
 				'theme'   => 'red',
-				'motion'  => 'scroll',
+				'motion'  => 'auto',
 				'speed'   => 26,
 			),
 		);

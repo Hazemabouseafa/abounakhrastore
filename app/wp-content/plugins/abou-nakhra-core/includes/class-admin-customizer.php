@@ -318,10 +318,11 @@ class Abou_Nakhra_Admin_Customizer {
 		$hp     = Abou_Nakhra_Homepage_Settings::get_all();
 		$ticker  = isset( $hp['hero_ticker'] ) && is_array( $hp['hero_ticker'] ) ? $hp['hero_ticker'] : array();
 		$enabled = ! empty( $ticker['enabled'] );
+		$sticky  = ! isset( $ticker['sticky'] ) || ! empty( $ticker['sticky'] );
 		$badge   = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['badge'] ?? '' ) );
 		$text    = Abou_Nakhra_Homepage_Settings::decode_emoji_text( (string) ( $ticker['text'] ?? '' ) );
 		$theme   = in_array( $ticker['theme'] ?? 'red', array( 'red', 'royal', 'dark' ), true ) ? (string) $ticker['theme'] : 'red';
-		$motion  = in_array( $ticker['motion'] ?? 'scroll', array( 'scroll', 'auto' ), true ) ? (string) $ticker['motion'] : 'scroll';
+		$motion  = in_array( $ticker['motion'] ?? 'auto', array( 'auto', 'scroll' ), true ) ? (string) $ticker['motion'] : 'auto';
 		$speed   = min( 60, max( 10, (int) ( $ticker['speed'] ?? 26 ) ) );
 
 		$emoji_groups = array(
@@ -334,7 +335,7 @@ class Abou_Nakhra_Admin_Customizer {
 			<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
 				<div>
 					<h2 style="margin-bottom:4px;">الشريط المتحرك بعد الهيرو سيكشن (تنويه وعروض متحركة)</h2>
-					<p class="description" style="margin:0;">يظهر مباشرة أسفل الهيرو سيكشن باللون الأحمر ويتحرك مع السكرول، ويمكن تفعيله أو إغلاقه وتعديل نصه مع الـ Emojis من هنا.</p>
+					<p class="description" style="margin:0;">يظهر مباشرة أسفل الهيرو باللون الأحمر، ويثبت لينزل مع الزائر أثناء التمرير بالصفحة، مع إمكانية تفعيله أو إغلاقه وتعديل نصه مع الـ Emojis من هنا.</p>
 				</div>
 				<span class="an-color-count-badge <?php echo $enabled ? 'is-active' : ''; ?>">
 					<?php echo $enabled ? '✅ الشريط مفعّل بالمتجر' : '⛔ الشريط مغلق حالياً'; ?>
@@ -362,6 +363,11 @@ class Abou_Nakhra_Admin_Customizer {
 							<label style="font-weight:700;font-size:14px;">
 								<input type="checkbox" name="hero_ticker[enabled]" value="1" <?php checked( $enabled ); ?>>
 								تفعيل وإظهار الشريط المتحرك في الصفحة الرئيسية (ألغِ التحديد لقفل وإخفاء الشريط)
+							</label>
+							<br><br>
+							<label>
+								<input type="checkbox" name="hero_ticker[sticky]" value="1" <?php checked( $sticky ); ?>>
+								<strong>نزول الشريط مع الشاشة أثناء السكرول (Sticky):</strong> يبقى ظاهراً ويتحرك نزولاً مع المستخدم طول تصفح الصفحة
 							</label>
 						</td>
 					</tr>
@@ -407,11 +413,11 @@ class Abou_Nakhra_Admin_Customizer {
 						</td>
 					</tr>
 					<tr>
-						<th><label for="an-ticker-motion">طريقة الحركة</label></th>
+						<th><label for="an-ticker-motion">حركة الكلام داخل الشريط</label></th>
 						<td>
 							<select id="an-ticker-motion" name="hero_ticker[motion]">
-								<option value="scroll" <?php selected( $motion, 'scroll' ); ?>>يتحرك مع تحرك السكرول (الافتراضي)</option>
-								<option value="auto" <?php selected( $motion, 'auto' ); ?>>حركة تلقائية مستمرة</option>
+								<option value="auto" <?php selected( $motion, 'auto' ); ?>>حركة تلقائية مستمرة للكلام (الافتراضي)</option>
+								<option value="scroll" <?php selected( $motion, 'scroll' ); ?>>تحريك النص أفقياً حسب السكرول</option>
 							</select>
 						</td>
 					</tr>
@@ -971,13 +977,14 @@ class Abou_Nakhra_Admin_Customizer {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$in     = isset( $_POST['hero_ticker'] ) && is_array( $_POST['hero_ticker'] ) ? wp_unslash( $_POST['hero_ticker'] ) : array();
 		$theme  = in_array( $in['theme'] ?? 'red', array( 'red', 'royal', 'dark' ), true ) ? (string) $in['theme'] : 'red';
-		$motion = in_array( $in['motion'] ?? 'scroll', array( 'scroll', 'auto' ), true ) ? (string) $in['motion'] : 'scroll';
+		$motion = in_array( $in['motion'] ?? 'auto', array( 'auto', 'scroll' ), true ) ? (string) $in['motion'] : 'auto';
 		$speed  = min( 60, max( 10, absint( $in['speed'] ?? 26 ) ) );
 
 		Abou_Nakhra_Homepage_Settings::update_section(
 			'hero_ticker',
 			array(
 				'enabled' => ! empty( $in['enabled'] ),
+				'sticky'  => ! empty( $in['sticky'] ),
 				'badge'   => sanitize_text_field( (string) ( $in['badge'] ?? '' ) ),
 				'text'    => sanitize_textarea_field( (string) ( $in['text'] ?? '' ) ),
 				'theme'   => $theme,
