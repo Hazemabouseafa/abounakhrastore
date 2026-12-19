@@ -476,3 +476,69 @@
   padding: 4px !important;
   border-radius: 8px !important;
 }
+
+/* Users & Granular Permissions Matrix */
+.an-perm-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 12px;
+}
+
+.an-perm-group {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px;
+  background: #f8fafc;
+}
+
+.an-perm-group__title {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  color: #07518A;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 5px;
+}
+
+.an-perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.an-perm-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.an-perm-item input[type="checkbox"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.an-user-perm-card {
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 14px;
+  background: #fff;
+}
+
+.an-badge-blue {
+  background: #e8f2fa;
+  color: #07518A;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.an-badge-green {
+  background: #e6f6ec;
+  color: #178a47;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}

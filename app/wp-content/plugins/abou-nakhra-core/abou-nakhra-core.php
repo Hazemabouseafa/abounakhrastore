@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ABOU_NAKHRA_CORE_VERSION', '1.1.2' );
+define( 'ABOU_NAKHRA_CORE_VERSION', '1.1.3' );
 define( 'ABOU_NAKHRA_CORE_FILE', __FILE__ );
 define( 'ABOU_NAKHRA_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ABOU_NAKHRA_CORE_URL', plugin_dir_url( __FILE__ ) );
@@ -42,6 +42,7 @@ require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-url-product-importer.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-wishlist.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-rest-api.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-admin-customizer.php';
+require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-admin-users.php';
 require_once ABOU_NAKHRA_CORE_DIR . 'includes/class-admin.php';
 
 final class Abou_Nakhra_Core {
@@ -227,6 +228,7 @@ final class Abou_Nakhra_Core {
 		Abou_Nakhra_Wishlist::init();
 		Abou_Nakhra_REST_API::init();
 		Abou_Nakhra_Admin_Customizer::init();
+		Abou_Nakhra_Admin_Users::init();
 		Abou_Nakhra_Admin::init();
 	}
 }

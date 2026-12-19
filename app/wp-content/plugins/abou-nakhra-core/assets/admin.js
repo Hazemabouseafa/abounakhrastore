@@ -408,4 +408,17 @@
       });
     });
   }
+
+  document.querySelectorAll('[data-perm-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const scope = btn.getAttribute('data-target-scope');
+      const raw = btn.getAttribute('data-perm-preset') || '';
+      const selected = new Set(raw.split(',').map((s) => s.trim()).filter(Boolean));
+      const container = scope ? document.querySelector(`.an-perm-groups[data-perm-scope="${scope}"]`) : null;
+      if (!container) return;
+      container.querySelectorAll('input[type="checkbox"][name="perms[]"]').forEach((cb) => {
+        cb.checked = selected.has(cb.value);
+      });
+    });
+  });
 })();

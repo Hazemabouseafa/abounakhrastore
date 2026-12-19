@@ -39,7 +39,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render Category Manager & Display Order Panel.
 	 */
 	public static function render_categories_panel(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_categories() ) {
 			return;
 		}
 		$ordered = Abou_Nakhra_Homepage_Settings::get_ordered_categories( false, false );
@@ -236,7 +236,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render Hero Section Customizer Panel.
 	 */
 	public static function render_hero_panel(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			return;
 		}
 		$hp   = Abou_Nakhra_Homepage_Settings::get_all();
@@ -312,7 +312,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render Post-Hero Moving Promo Marquee Ticker Editor with built-in Emoji Picker.
 	 */
 	public static function render_ticker_panel(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			return;
 		}
 		$hp     = Abou_Nakhra_Homepage_Settings::get_all();
@@ -443,7 +443,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render Carousels Customizer (Promo Banner Slides + Best Sellers Rail + New Arrivals Rail).
 	 */
 	public static function render_carousels_panel(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			return;
 		}
 		$hp     = Abou_Nakhra_Homepage_Settings::get_all();
@@ -622,7 +622,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render Spotlight Card ("نظافة البيت") & Opposite Products Selector.
 	 */
 	public static function render_spotlight_panel(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			return;
 		}
 		$hp        = Abou_Nakhra_Homepage_Settings::get_all();
@@ -685,7 +685,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render 3-Up Showcase Tiles Editor ("رتّب بيتك بذكاء" and its two paired tiles).
 	 */
 	public static function render_tiles_panel(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			return;
 		}
 		$hp    = Abou_Nakhra_Homepage_Settings::get_all();
@@ -796,7 +796,7 @@ class Abou_Nakhra_Admin_Customizer {
 	// =========================================================================
 
 	public static function handle_create_category(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_categories() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_create_category_quick' );
@@ -836,7 +836,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_update_category(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_categories() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		$tid = absint( $_POST['term_id'] ?? 0 );
@@ -868,7 +868,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_move_category_order(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_categories() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		$tid = absint( $_POST['term_id'] ?? 0 );
@@ -882,7 +882,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_delete_category(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_categories() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		$tid = absint( $_POST['term_id'] ?? 0 );
@@ -902,7 +902,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_save_cats_section(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_categories() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_save_cats_section' );
@@ -921,7 +921,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_save_hero(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_save_hero' );
@@ -969,7 +969,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_save_hero_ticker(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_save_hero_ticker' );
@@ -998,7 +998,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_save_carousels(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_save_carousels' );
@@ -1090,7 +1090,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_save_spotlight(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_save_spotlight' );
@@ -1121,7 +1121,7 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_save_tiles(): void {
-		if ( ! current_user_can( 'abou_manage_settings' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_manage_homepage() ) {
 			wp_die( 'غير مصرح.', 403 );
 		}
 		check_admin_referer( 'an_save_tiles' );
@@ -1192,7 +1192,7 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render "Import Product from URL" Panel inside Overview.
 	 */
 	public static function render_import_url_panel(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
+		if ( ! Abou_Nakhra_Roles::can_create_products() ) {
 			return;
 		}
 		$cats         = Abou_Nakhra_Homepage_Settings::get_ordered_categories( false, false );
@@ -1310,8 +1310,8 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_import_product_from_url(): void {
-		if ( ! current_user_can( 'abou_manage_inventory' ) ) {
-			wp_die( 'غير مصرح.', 403 );
+		if ( ! Abou_Nakhra_Roles::can_create_products() ) {
+			wp_die( 'غير مصرح لك باستيراد أو إضافة منتجات.', 403 );
 		}
 		check_admin_referer( 'an_import_product_from_url' );
 
@@ -1631,6 +1631,10 @@ class Abou_Nakhra_Admin_Customizer {
 			$pid = (int) $product->save();
 			if ( $pid <= 0 ) {
 				return array( 'ok' => false, 'error' => 'تعذر إنشاء سجل المنتج في قاعدة البيانات.' );
+			}
+			$creator_id = get_current_user_id();
+			if ( $creator_id > 0 && (int) get_post_field( 'post_author', $pid ) !== $creator_id ) {
+				wp_update_post( array( 'ID' => $pid, 'post_author' => $creator_id ) );
 			}
 
 			// Deduplicate remote image downloads across main photo, gallery, and color variants.
