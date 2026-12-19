@@ -140,7 +140,398 @@ class Abou_Nakhra_URL_Product_Importer {
 			return array( 'ok' => false, 'error' => 'استجاب الرابط بمحتوى فارغ.' );
 		}
 
+		$host = strtolower( (string) ( $parts['host'] ?? '' ) );
+		if ( preg_match( '/(^|\.)(amazon\.|amzn\.)/i', $host ) ) {
+			return self::parse_amazon_html( $body, $url );
+		}
+
 		return self::parse_html( $body, $url );
+	}
+
+	/**
+	 * Fetch and parse a product specifically from Amazon (supports full Amazon URL, ASIN, or pasted page HTML).
+	 */
+	public static function fetch_amazon_product( string $raw_input, string $marketplace = 'amazon.eg', string $raw_html = '' ): array {
+		$allowed_markets = array( 'amazon.eg', 'amazon.sa', 'amazon.ae', 'amazon.com', 'amazon.co.uk' );
+		$market          = in_array( strtolower( trim( $marketplace ) ), $allowed_markets, true )
+			? strtolower( trim( $marketplace ) )
+			: 'amazon.eg';
+		$input           = trim( $raw_input );
+		$target_url      = '';
+
+		if ( '' === $input && '' === trim( $raw_html ) ) {
+			return array( 'ok' => false, 'error' => 'يرجى إدخال رابط منتج من Amazon أو رمز ASIN المكون من 10 أحرف.' );
+		}
+
+		if ( preg_match( '/^[A-Z0-9]{10}$/i', $input ) ) {
+			$target_url = 'https://www.' . $market . '/dp/' . strtoupper( $input );
+		} elseif ( '' !== $input ) {
+			$check = self::validate_public_url( $input );
+			if ( empty( $check['ok'] ) ) {
+				return $check;
+			}
+			$host = strtolower( (string) wp_parse_url( (string) $check['url'], PHP_URL_HOST ) );
+			if ( ! preg_match( '/(^|\.)(amazon\.(eg|sa|ae|com|co\.uk|de|fr|it|es)|amzn\.(to|eu))$/i', $host ) ) {
+				return array( 'ok' => false, 'error' => 'الرابط المدخل ليس رابط Amazon صالحاً. استخدم رابط amazon.eg أو amazon.com أو أدخل رمز ASIN.' );
+			}
+			$target_url = (string) $check['url'];
+		} else {
+			$target_url = 'https://www.' . $market . '/';
+		}
+
+		// When merchant pastes Amazon page HTML after a CAPTCHA challenge in their browser, parse locally cleanly.
+		if ( '' !== trim( $raw_html ) ) {
+			return self::parse_amazon_html( $raw_html, $target_url );
+		}
+
+		$resp = wp_safe_remote_get(
+			$target_url,
+			array(
+				'timeout'             => 18,
+				'redirection'         => 4,
+				'limit_response_size' => 3 * 1024 * 1024,
+				'reject_unsafe_urls'  => true,
+				'headers'             => array(
+					'User-Agent'      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+					'Accept'          => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+					'Accept-Language' => 'ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7',
+				),
+			)
+		);
+
+		if ( is_wp_error( $resp ) ) {
+			return array( 'ok' => false, 'error' => 'تعذر الاتصال بـ Amazon: ' . $resp->get_error_message() );
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $resp );
+		$body = (string) wp_remote_retrieve_body( $resp );
+		if ( self::is_amazon_captcha_page( $body ) || 503 === $code ) {
+			return array(
+				'ok'           => false,
+				'captcha_gate' => true,
+				'source_url'   => $target_url,
+				'error'        => 'طلب موقع Amazon تحققاً أمنياً (CAPTCHA) من اتصال السيرفر. يمكنك فتح رابط المنتج في متصفحك ونسخ كود الصفحة (Ctrl+U ثم Ctrl+A ثم Ctrl+C) ولصقه في خيار «كود صفحة المنتج HTML» أدناه للاستيراد التلقائي فوراً.',
+			);
+		}
+		if ( $code < 200 || $code >= 300 || '' === trim( $body ) ) {
+			return array(
+				'ok'    => false,
+				'error' => sprintf( 'أعاد موقع Amazon رمز حالة (%d). تأكد من صحة الرابط أو استخدم استيراد كود الصفحة HTML.', $code ),
+			);
+		}
+
+		return self::parse_amazon_html( $body, $target_url );
+	}
+
+	private static function is_amazon_captcha_page( string $html ): bool {
+		if ( '' === $html ) {
+			return false;
+		}
+		foreach ( array( 'errors/validateCaptcha', 'captchacharacters', 'Enter the characters you see below', "make sure you're not a robot", 'أدخل الأحرف التي تراها أدناه' ) as $sig ) {
+			if ( false !== stripos( $html, $sig ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static function upgrade_amazon_image_url( string $url ): string {
+		$u = trim( $url );
+		if ( '' === $u ) {
+			return '';
+		}
+		if ( preg_match( '/(play-icon|transparent-pixel|sprite|loading|\.gif$)/i', $u ) ) {
+			return '';
+		}
+		if ( preg_match( '/\._[^.]*_SL1[0-9]{3}_/i', $u ) ) {
+			return $u;
+		}
+		// Convert small Amazon thumbnail modifiers like ._AC_US40_.jpg into high-res ._AC_SL1000_.jpg.
+		$u = (string) preg_replace( '/\._[A-Za-z0-9_,]+_\.(jpe?g|png|webp)(\?.*)?$/i', '._AC_SL1000_.$1', $u );
+		return $u;
+	}
+
+	/**
+	 * Dedicated Amazon HTML & Twister JSON parser (title, prices, ASIN/SKU, brand, bullets, hi-res images & all colors).
+	 */
+	public static function parse_amazon_html( string $html, string $source_url ): array {
+		if ( self::is_amazon_captcha_page( $html ) ) {
+			return array(
+				'ok'           => false,
+				'captcha_gate' => true,
+				'source_url'   => $source_url,
+				'error'        => 'المحتوى المجلوب هو صفحة تحقق أمني (CAPTCHA) من Amazon وليس صفحة المنتج.',
+			);
+		}
+
+		libxml_use_internal_errors( true );
+		$dom = new DOMDocument();
+		$dom->loadHTML( '<?xml encoding="utf-8" ?>' . $html );
+		libxml_clear_errors();
+		$xpath = new DOMXPath( $dom );
+
+		// Canonical URL & ASIN resolution.
+		$canonical = $source_url;
+		$can_nodes = $xpath->query( '//link[@rel="canonical"]/@href' );
+		if ( $can_nodes && $can_nodes->length > 0 ) {
+			$cval = self::absolutize_url( trim( (string) $can_nodes->item( 0 )->textContent ), $source_url );
+			if ( '' !== $cval ) {
+				$canonical = $cval;
+			}
+		}
+
+		$asin = '';
+		if ( preg_match( '#/dp/([A-Z0-9]{10})#i', $canonical, $m ) || preg_match( '#/gp/product/([A-Z0-9]{10})#i', $canonical, $m ) ) {
+			$asin = strtoupper( $m[1] );
+		} elseif ( preg_match( '#/dp/([A-Z0-9]{10})#i', $source_url, $m ) ) {
+			$asin = strtoupper( $m[1] );
+		} else {
+			$asin_nodes = $xpath->query( '//input[@id="ASIN"]/@value' );
+			if ( $asin_nodes && $asin_nodes->length > 0 ) {
+				$asin = strtoupper( sanitize_text_field( (string) $asin_nodes->item( 0 )->textContent ) );
+			}
+		}
+		$sku = '' !== $asin ? 'AMZ-' . $asin : '';
+
+		// Title.
+		$name = '';
+		$t_nodes = $xpath->query( '//*[@id="productTitle"] | //h1[@id="title"]' );
+		if ( $t_nodes && $t_nodes->length > 0 ) {
+			$name = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $t_nodes->item( 0 )->textContent ) ) );
+		}
+		if ( '' === $name ) {
+			$og_t = $xpath->query( '//meta[@property="og:title"]/@content | //title' );
+			if ( $og_t && $og_t->length > 0 ) {
+				$name = trim( (string) preg_replace( '/^Amazon\.[a-z.]+\s*:\s*|\s*[:|\-]\s*Amazon\.[a-z.]+.*$/iu', '', wp_strip_all_tags( (string) $og_t->item( 0 )->textContent ) ) );
+			}
+		}
+		$name = sanitize_text_field( $name );
+
+		// Brand.
+		$brand   = '';
+		$b_nodes = $xpath->query( '//*[@id="bylineInfo"] | //tr[contains(@class,"po-brand")]//td[2]' );
+		if ( $b_nodes && $b_nodes->length > 0 ) {
+			$raw_b = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $b_nodes->item( 0 )->textContent ) ) );
+			$raw_b = (string) preg_replace( '/^(?:Visit the\s+|Brand:\s+|زيارة متجر\s+|العلامة التجارية:\s+|الماركة:\s+)|(?:\s+Store)$/iu', '', $raw_b );
+			$brand = sanitize_text_field( trim( $raw_b ) );
+		}
+
+		// Current & List/Original Prices.
+		$cur_price  = 0.0;
+		$orig_price = 0.0;
+		$cur_nodes  = $xpath->query(
+			'//*[@id="corePriceDisplay_desktop_feature_div"]//*[contains(@class,"priceToPay")]//*[contains(@class,"a-offscreen")] | '
+			. '//*[@id="corePrice_feature_div"]//*[contains(@class,"a-price") and not(contains(@class,"a-text-price")) and not(@data-a-strike="true")]//*[contains(@class,"a-offscreen")] | '
+			. '//*[contains(@class,"apexPriceToPay")]//*[contains(@class,"a-offscreen")] | '
+			. '//*[@id="priceblock_ourprice" or @id="priceblock_dealprice" or @id="price_inside_buybox"]'
+		);
+		if ( $cur_nodes ) {
+			foreach ( $cur_nodes as $pn ) {
+				$cand = self::parse_price_number( (string) $pn->textContent );
+				if ( $cand > 0 ) {
+					$cur_price = $cand;
+					break;
+				}
+			}
+		}
+
+		$orig_nodes = $xpath->query(
+			'//*[@id="corePriceDisplay_desktop_feature_div"]//*[contains(@class,"basisPrice")]//*[contains(@class,"a-offscreen")] | '
+			. '//*[contains(@class,"a-price") and @data-a-strike="true"]//*[contains(@class,"a-offscreen")]'
+		);
+		if ( $orig_nodes ) {
+			foreach ( $orig_nodes as $dn ) {
+				$cand = self::parse_price_number( (string) $dn->textContent );
+				if ( $cand > 0 ) {
+					$orig_price = $cand;
+					break;
+				}
+			}
+		}
+
+		// Bullets & Descriptions.
+		$bullets = array();
+		$f_nodes = $xpath->query( '//*[@id="feature-bullets"]//li[not(contains(@id,"replacementParts"))]//*[contains(@class,"a-list-item")]' );
+		if ( $f_nodes ) {
+			foreach ( $f_nodes as $fn ) {
+				$line = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $fn->textContent ) ) );
+				if ( '' !== $line && mb_strlen( $line ) > 3 && false === stripos( $line, 'model number fits' ) ) {
+					$bullets[] = '• ' . $line;
+				}
+			}
+		}
+		$short_desc = ! empty( $bullets ) ? sanitize_textarea_field( implode( "\n", array_slice( $bullets, 0, 2 ) ) ) : '';
+		$desc       = ! empty( $bullets ) ? implode( "\n", array_slice( $bullets, 0, 12 ) ) : '';
+		if ( '' === $desc ) {
+			$pd = $xpath->query( '//*[@id="productDescription"] | //meta[@name="description"]/@content' );
+			if ( $pd && $pd->length > 0 ) {
+				$desc = sanitize_textarea_field( trim( (string) $pd->item( 0 )->textContent ) );
+			}
+		}
+		if ( '' === $short_desc && '' !== $desc ) {
+			$short_desc = wp_trim_words( $desc, 26, '...' );
+		}
+
+		// Images & Color-mapped Images from Amazon inline JSON scripts & DOM.
+		$raw_images      = array();
+		$color_image_map = array();
+		if ( preg_match( "/['\"]colorImages['\"]\s*:\s*(\{[\s\S]*?\})\s*,\s*['\"]colorToAsin['\"]/i", $html, $cm ) ) {
+			$json_try = str_replace( "'", '"', $cm[1] );
+			$ci_data  = json_decode( $json_try, true );
+			if ( is_array( $ci_data ) ) {
+				foreach ( $ci_data as $ckey => $arr ) {
+					if ( ! is_array( $arr ) ) {
+						continue;
+					}
+					foreach ( $arr as $idx => $im ) {
+						if ( ! is_array( $im ) ) {
+							continue;
+						}
+						$u = self::upgrade_amazon_image_url( (string) ( $im['hiRes'] ?? ( $im['large'] ?? ( $im['mainUrl'] ?? '' ) ) ) );
+						if ( '' !== $u ) {
+							$raw_images[] = $u;
+							if ( 'initial' !== (string) $ckey && 0 === (int) $idx ) {
+								$color_image_map[ trim( (string) $ckey ) ] = $u;
+							}
+						}
+					}
+				}
+			}
+		}
+		if ( preg_match_all( '#"(?:hiRes|large)"\s*:\s*"(https://[^"]+)"#i', $html, $hi_m ) ) {
+			foreach ( $hi_m[1] as $hu ) {
+				$u = self::upgrade_amazon_image_url( stripslashes( $hu ) );
+				if ( '' !== $u ) {
+					$raw_images[] = $u;
+				}
+			}
+		}
+		$dyn_nodes = $xpath->query( '//*[@id="landingImage"]/@data-a-dynamic-image' );
+		if ( $dyn_nodes && $dyn_nodes->length > 0 ) {
+			$dyn = json_decode( (string) $dyn_nodes->item( 0 )->textContent, true );
+			if ( is_array( $dyn ) ) {
+				$best_u = '';
+				$best_a = 0;
+				foreach ( $dyn as $du => $dims ) {
+					$area = is_array( $dims ) ? ( (int) ( $dims[0] ?? 0 ) * (int) ( $dims[1] ?? 0 ) ) : 0;
+					if ( $area >= $best_a ) {
+						$best_a = $area;
+						$best_u = (string) $du;
+					}
+				}
+				if ( '' !== $best_u ) {
+					array_unshift( $raw_images, $best_u );
+				}
+			}
+		}
+		$alt_imgs = $xpath->query( '//*[@id="altImages"]//img/@src | //*[@id="landingImage"]/@src' );
+		if ( $alt_imgs ) {
+			foreach ( $alt_imgs as $ai ) {
+				$u = self::upgrade_amazon_image_url( self::absolutize_url( (string) $ai->textContent, $canonical ) );
+				if ( '' !== $u ) {
+					$raw_images[] = $u;
+				}
+			}
+		}
+
+		// Extract Amazon Colors from Twister JSON + Swatch List + Color Select + Specs Table.
+		$colors_map = array();
+		if ( preg_match( '/"dimensionValuesDisplayData"\s*:\s*(\{[\s\S]*?\})\s*,/i', $html, $dm ) ) {
+			$dim_values = json_decode( $dm[1], true );
+			$color_idx  = 0;
+			if ( preg_match( '/"dimensions"\s*:\s*(\[[^\]]*\])/i', $html, $dims_m ) ) {
+				$dim_names = json_decode( $dims_m[1], true );
+				if ( is_array( $dim_names ) ) {
+					foreach ( $dim_names as $di => $dname ) {
+						if ( false !== stripos( (string) $dname, 'color' ) ) {
+							$color_idx = (int) $di;
+							break;
+						}
+					}
+				}
+			}
+			if ( is_array( $dim_values ) ) {
+				foreach ( $dim_values as $vals ) {
+					if ( is_array( $vals ) && isset( $vals[ $color_idx ] ) ) {
+						$c_label = trim( (string) $vals[ $color_idx ] );
+						$c_img   = $color_image_map[ $c_label ] ?? '';
+						self::merge_color_candidate( $colors_map, $c_label, $c_img );
+					}
+				}
+			}
+		}
+
+		$sw_lis = $xpath->query( '//*[@id="variation_color_name"]//li' );
+		if ( $sw_lis ) {
+			foreach ( $sw_lis as $li ) {
+				$c_img   = '';
+				$im_node = $xpath->query( './/img/@src', $li );
+				if ( $im_node && $im_node->length > 0 ) {
+					$c_img = self::upgrade_amazon_image_url( (string) $im_node->item( 0 )->textContent );
+				}
+				$c_label = '';
+				$alt_n   = $xpath->query( './/img/@alt', $li );
+				if ( $alt_n && $alt_n->length > 0 ) {
+					$c_label = trim( (string) $alt_n->item( 0 )->textContent );
+				}
+				if ( '' === $c_label ) {
+					$raw_t   = (string) $li->getAttribute( 'title' );
+					$c_label = trim( (string) preg_replace( '/^(?:Click to select|اضغط لتحديد)\s+/iu', '', $raw_t ) );
+				}
+				if ( '' === $c_label ) {
+					$c_label = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $li->textContent ) ) );
+				}
+				if ( '' !== $c_label ) {
+					self::merge_color_candidate( $colors_map, $c_label, $c_img ?: ( $color_image_map[ $c_label ] ?? '' ) );
+				}
+			}
+		}
+
+		$color_opts = $xpath->query( '//*[@id="native_dropdown_selected_color_name"]//option | //tr[contains(@class,"po-color")]//td[2]' );
+		if ( $color_opts ) {
+			foreach ( $color_opts as $co ) {
+				$c_label = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $co->textContent ) ) );
+				if ( '' !== $c_label ) {
+					self::merge_color_candidate( $colors_map, $c_label, $color_image_map[ $c_label ] ?? '' );
+				}
+			}
+		}
+
+		// Clean & deduplicate image URLs.
+		$images = array();
+		foreach ( $raw_images as $ru ) {
+			$abs = self::absolutize_url( trim( (string) $ru ), $canonical );
+			if ( '' === $abs || ! preg_match( '#^https?://#i', $abs ) || in_array( $abs, $images, true ) ) {
+				continue;
+			}
+			$images[] = $abs;
+			if ( count( $images ) >= 12 ) {
+				break;
+			}
+		}
+
+		$prices = self::resolve_price_pair( $cur_price, $orig_price );
+		if ( '' === $name && empty( $images ) && 0.0 === $cur_price ) {
+			return array(
+				'ok'    => false,
+				'error' => 'لم نتمكن من قراءة تفاصيل المنتج من صفحة Amazon هذه. تأكد من أنها صفحة منتج صالحة أو انسخ كود الصفحة من متصفحك.',
+			);
+		}
+
+		return array(
+			'ok'                => true,
+			'source_url'        => $canonical,
+			'name'              => $name,
+			'regular_price'     => $prices['regular'],
+			'sale_price'        => $prices['sale'],
+			'sku'               => $sku,
+			'brand'             => $brand,
+			'short_description' => $short_desc,
+			'description'       => $desc,
+			'images'            => $images,
+			'colors'            => array_values( array_slice( $colors_map, 0, 15 ) ),
+			'marketplace'       => strtolower( (string) wp_parse_url( $canonical, PHP_URL_HOST ) ),
+		);
 	}
 
 	private static function normalize_shopify_payload( array $p, string $source_url ): array {

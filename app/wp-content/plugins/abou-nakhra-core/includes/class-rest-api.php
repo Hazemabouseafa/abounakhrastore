@@ -115,6 +115,16 @@ class Abou_Nakhra_REST_API {
 				'permission_callback' => static fn() => Abou_Nakhra_Roles::can_create_products() || current_user_can( 'manage_woocommerce' ),
 			)
 		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/admin/fetch-amazon-product',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_admin_fetch_amazon_product' ),
+				'permission_callback' => static fn() => Abou_Nakhra_Roles::can_create_products() || current_user_can( 'manage_woocommerce' ),
+			)
+		);
 	}
 
 	public static function verify_rest_nonce( WP_REST_Request $request ): bool {
@@ -370,6 +380,14 @@ class Abou_Nakhra_REST_API {
 	public static function handle_admin_fetch_product_url( WP_REST_Request $request ): WP_REST_Response {
 		$url = trim( (string) $request->get_param( 'url' ) );
 		$res = Abou_Nakhra_URL_Product_Importer::fetch_and_parse( $url );
+		return new WP_REST_Response( $res, ! empty( $res['ok'] ) ? 200 : 400 );
+	}
+
+	public static function handle_admin_fetch_amazon_product( WP_REST_Request $request ): WP_REST_Response {
+		$url_or_asin = trim( (string) $request->get_param( 'url_or_asin' ) );
+		$marketplace = sanitize_text_field( (string) ( $request->get_param( 'marketplace' ) ?: 'amazon.eg' ) );
+		$raw_html    = (string) ( $request->get_param( 'raw_html' ) ?: '' );
+		$res         = Abou_Nakhra_URL_Product_Importer::fetch_amazon_product( $url_or_asin, $marketplace, $raw_html );
 		return new WP_REST_Response( $res, ! empty( $res['ok'] ) ? 200 : 400 );
 	}
 }

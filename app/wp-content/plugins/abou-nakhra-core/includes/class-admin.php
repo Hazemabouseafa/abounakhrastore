@@ -487,6 +487,7 @@ class Abou_Nakhra_Admin {
 		$tab_perms   = array(
 			'products'   => Abou_Nakhra_Roles::can_access_products_area(),
 			'import_url' => Abou_Nakhra_Roles::can_create_products(),
+			'amazon'     => Abou_Nakhra_Roles::can_create_products(),
 			'categories' => Abou_Nakhra_Roles::can_manage_categories(),
 			'hero'       => Abou_Nakhra_Roles::can_manage_homepage(),
 			'ticker'     => Abou_Nakhra_Roles::can_manage_homepage(),
@@ -573,6 +574,13 @@ class Abou_Nakhra_Admin {
 				'desc'  => 'سحب الاسم والسعر والوصف والصور والألوان تلقائياً',
 			),
 			array(
+				'tab'   => 'amazon',
+				'allow' => $tab_perms['amazon'],
+				'icon'  => 'dashicons-amazon',
+				'title' => 'سحب منتجات من Amazon',
+				'desc'  => 'استيراد من أمازون بالرابط أو ASIN مع الصور والألوان والأسعار',
+			),
+			array(
 				'tab'   => 'categories',
 				'allow' => $tab_perms['categories'],
 				'icon'  => 'dashicons-category',
@@ -650,7 +658,9 @@ class Abou_Nakhra_Admin {
 
 		<?php
 		if ( 'import_url' === $active_tab && $tab_perms['import_url'] ) {
-			Abou_Nakhra_Admin_Customizer::render_import_url_panel();
+			Abou_Nakhra_Admin_Customizer::render_import_url_panel( 'url' );
+		} elseif ( 'amazon' === $active_tab && $tab_perms['amazon'] ) {
+			Abou_Nakhra_Admin_Customizer::render_import_url_panel( 'amazon' );
 		} elseif ( 'categories' === $active_tab && $tab_perms['categories'] ) {
 			Abou_Nakhra_Admin_Customizer::render_categories_panel();
 		} elseif ( 'hero' === $active_tab && $tab_perms['hero'] ) {

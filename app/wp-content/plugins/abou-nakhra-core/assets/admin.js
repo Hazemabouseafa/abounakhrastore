@@ -9,58 +9,79 @@
     });
   }
 
-  // URL Product Importer (Fetch Preview into Editable Form)
+  // Unified Product Importer Helpers (URL Importer & Amazon Importer)
+  const setImpVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && typeof val === 'string') el.value = val;
+  };
+
+  const renderImportedImages = (images) => {
+    const grid = document.getElementById('an-imp-images-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (!Array.isArray(images) || !images.length) {
+      grid.innerHTML = '<p class="description">لم يتم العثور على صور قابلة للاستيراد في الرابط، يمكنك لصق رابط صورة أو رفع ملف من جهازك.</p>';
+      return;
+    }
+    images.forEach((src, idx) => {
+      const card = document.createElement('div');
+      card.className = 'an-imp-img-card';
+
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.loading = 'lazy';
+      card.appendChild(img);
+
+      const mainLbl = document.createElement('label');
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'main_image_url';
+      radio.value = src;
+      if (idx === 0) radio.checked = true;
+      mainLbl.appendChild(radio);
+      mainLbl.appendChild(document.createTextNode(' صورة رئيسية'));
+      card.appendChild(mainLbl);
+
+      const galLbl = document.createElement('label');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.name = 'gallery_image_urls[]';
+      chk.value = src;
+      if (idx > 0 && idx <= 5) chk.checked = true;
+      galLbl.appendChild(chk);
+      galLbl.appendChild(document.createTextNode(' للمعرض'));
+      card.appendChild(galLbl);
+
+      grid.appendChild(card);
+    });
+  };
+
+  const populateImportedProduct = (data, statusEl, fallbackUrl) => {
+    setImpVal('an-imp-source-url', data.source_url || fallbackUrl || '');
+    setImpVal('an-imp-name', data.name || '');
+    setImpVal('an-imp-reg', data.regular_price || '');
+    setImpVal('an-imp-sale', data.sale_price || '');
+    setImpVal('an-imp-sku', data.sku || '');
+    setImpVal('an-imp-brand', data.brand || '');
+    setImpVal('an-imp-short', data.short_description || '');
+    setImpVal('an-imp-desc', data.description || '');
+    renderImportedImages(data.images || []);
+    if (typeof window.AbouNakhraSetColors === 'function') {
+      window.AbouNakhraSetColors('url', data.colors || []);
+    }
+    if (statusEl) {
+      const imgCount = Array.isArray(data.images) ? data.images.length : 0;
+      const colCount = Array.isArray(data.colors) ? data.colors.length : 0;
+      const colNote = colCount > 0 ? `، ${colCount} ألوان` : '';
+      statusEl.textContent = `تم جلب البيانات بنجاح (${imgCount} صورة${colNote}). راجع البيانات والألوان بالأسفل واختر القسم ثم اضغط إضافة ونشر.`;
+    }
+  };
+
   const urlBtn = document.getElementById('an-url-fetch-btn');
   const urlInput = document.getElementById('an-url-input');
   const urlStatus = document.getElementById('an-url-fetch-status');
   if (urlBtn && urlInput && window.AbouNakhraAdmin) {
-    const setVal = (id, val) => {
-      const el = document.getElementById(id);
-      if (el && typeof val === 'string') el.value = val;
-    };
-
-    const renderImages = (images) => {
-      const grid = document.getElementById('an-imp-images-grid');
-      if (!grid) return;
-      grid.innerHTML = '';
-      if (!Array.isArray(images) || !images.length) {
-        grid.innerHTML = '<p class="description">لم يتم العثور على صور قابلة للاستيراد في الرابط، يمكنك لصق رابط صورة أو رفع ملف من جهازك.</p>';
-        return;
-      }
-      images.forEach((src, idx) => {
-        const card = document.createElement('div');
-        card.className = 'an-imp-img-card';
-
-        const img = document.createElement('img');
-        img.src = src;
-        img.alt = '';
-        img.loading = 'lazy';
-        card.appendChild(img);
-
-        const mainLbl = document.createElement('label');
-        const radio = document.createElement('input');
-        radio.type = 'radio';
-        radio.name = 'main_image_url';
-        radio.value = src;
-        if (idx === 0) radio.checked = true;
-        mainLbl.appendChild(radio);
-        mainLbl.appendChild(document.createTextNode(' صورة رئيسية'));
-        card.appendChild(mainLbl);
-
-        const galLbl = document.createElement('label');
-        const chk = document.createElement('input');
-        chk.type = 'checkbox';
-        chk.name = 'gallery_image_urls[]';
-        chk.value = src;
-        if (idx > 0 && idx <= 5) chk.checked = true;
-        galLbl.appendChild(chk);
-        galLbl.appendChild(document.createTextNode(' للمعرض'));
-        card.appendChild(galLbl);
-
-        grid.appendChild(card);
-      });
-    };
-
     urlBtn.addEventListener('click', async () => {
       const targetUrl = urlInput.value.trim();
       if (!targetUrl) {
@@ -83,30 +104,72 @@
           if (urlStatus) urlStatus.textContent = (data && data.error) || 'تعذر جلب البيانات من هذا الرابط.';
           return;
         }
-        setVal('an-imp-source-url', data.source_url || targetUrl);
-        setVal('an-imp-name', data.name || '');
-        setVal('an-imp-reg', data.regular_price || '');
-        setVal('an-imp-sale', data.sale_price || '');
-        setVal('an-imp-sku', data.sku || '');
-        setVal('an-imp-brand', data.brand || '');
-        setVal('an-imp-short', data.short_description || '');
-        setVal('an-imp-desc', data.description || '');
-        renderImages(data.images || []);
-        if (typeof window.AbouNakhraSetColors === 'function') {
-          window.AbouNakhraSetColors('url', data.colors || []);
-        }
-        if (urlStatus) {
-          const imgCount = Array.isArray(data.images) ? data.images.length : 0;
-          const colCount = Array.isArray(data.colors) ? data.colors.length : 0;
-          const colNote = colCount > 0 ? `، ${colCount} ألوان` : '';
-          urlStatus.textContent = `تم جلب البيانات بنجاح (${imgCount} صورة${colNote}). راجع البيانات والألوان بالأسفل واختر القسم ثم اضغط إضافة ونشر.`;
-        }
+        populateImportedProduct(data, urlStatus, targetUrl);
       } catch (err) {
         if (urlStatus) urlStatus.textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
       } finally {
         urlBtn.disabled = false;
       }
     });
+  }
+
+  // Amazon Dedicated Importer (URL, ASIN, or pasted Page HTML fallback)
+  const amzBtn = document.getElementById('an-amz-fetch-btn');
+  const amzHtmlBtn = document.getElementById('an-amz-parse-html-btn');
+  const amzInput = document.getElementById('an-amz-input');
+  const amzMarket = document.getElementById('an-amz-market');
+  const amzHtmlInput = document.getElementById('an-amz-html');
+  const amzHtmlWrap = document.getElementById('an-amz-html-wrap');
+  const amzStatus = document.getElementById('an-amz-status');
+  if ((amzBtn || amzHtmlBtn) && window.AbouNakhraAdmin) {
+    async function runAmazonFetch(useRawHtml) {
+      const target = amzInput ? amzInput.value.trim() : '';
+      const market = amzMarket ? amzMarket.value : 'amazon.eg';
+      const rawHtml = (useRawHtml && amzHtmlInput) ? amzHtmlInput.value.trim() : '';
+      if (!useRawHtml && !target) {
+        if (amzStatus) amzStatus.textContent = 'يرجى لصق رابط Amazon أو رمز ASIN أولاً.';
+        return;
+      }
+      if (useRawHtml && !rawHtml) {
+        if (amzStatus) amzStatus.textContent = 'يرجى لصق كود صفحة المنتج HTML أولاً.';
+        return;
+      }
+      if (amzBtn) amzBtn.disabled = true;
+      if (amzHtmlBtn) amzHtmlBtn.disabled = true;
+      if (amzStatus) amzStatus.textContent = useRawHtml ? 'جاري تحليل كود صفحة Amazon...' : 'جاري سحب بيانات المنتج من Amazon...';
+
+      try {
+        const res = await fetch(window.AbouNakhraAdmin.restUrl + '/admin/fetch-amazon-product', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-WP-Nonce': window.AbouNakhraAdmin.nonce
+          },
+          body: JSON.stringify({
+            url_or_asin: target,
+            marketplace: market,
+            raw_html: rawHtml
+          })
+        });
+        const data = await res.json();
+        if (!data || !data.ok) {
+          if (amzStatus) amzStatus.textContent = (data && data.error) || 'تعذر سحب المنتج من Amazon.';
+          if (data && data.captcha_gate && amzHtmlWrap) {
+            amzHtmlWrap.open = true;
+          }
+          return;
+        }
+        populateImportedProduct(data, amzStatus, target);
+      } catch (err) {
+        if (amzStatus) amzStatus.textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
+      } finally {
+        if (amzBtn) amzBtn.disabled = false;
+        if (amzHtmlBtn) amzHtmlBtn.disabled = false;
+      }
+    }
+
+    if (amzBtn) amzBtn.addEventListener('click', () => runAmazonFetch(false));
+    if (amzHtmlBtn) amzHtmlBtn.addEventListener('click', () => runAmazonFetch(true));
   }
 
   const runner = document.querySelector('.an-import-runner');

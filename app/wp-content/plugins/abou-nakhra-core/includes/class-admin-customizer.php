@@ -1189,12 +1189,14 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	/**
-	 * Render "Import Product from URL" Panel inside Overview.
+	 * Render "Import Product from URL" or dedicated "Import from Amazon" Panel inside Overview.
 	 */
-	public static function render_import_url_panel(): void {
+	public static function render_import_url_panel( string $mode = 'url' ): void {
 		if ( ! Abou_Nakhra_Roles::can_create_products() ) {
 			return;
 		}
+		$is_amazon    = ( 'amazon' === $mode );
+		$redirect_tab = $is_amazon ? 'amazon' : 'import_url';
 		$cats         = Abou_Nakhra_Homepage_Settings::get_ordered_categories( false, false );
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$imported_pid = absint( $_GET['imported_pid'] ?? 0 );
@@ -1214,15 +1216,43 @@ class Abou_Nakhra_Admin_Customizer {
 			</div>
 		<?php endif; ?>
 
-		<div class="an-card" id="an-url-fetch-box" style="margin-bottom:18px;">
-			<h2>1. جلب بيانات المنتج من أي رابط (URL)</h2>
-			<p class="description">الصق رابط صفحة المنتج من أي متجر إلكتروني واضغط «جلب بيانات المنتج»، ليتم سحب الاسم والسعر والوصف والصور تلقائياً للمراجعة قبل النشر.</p>
-			<div class="an-url-fetch-row">
-				<input id="an-url-input" type="url" dir="ltr" class="regular-text" placeholder="https://example.com/product/..." style="flex:1;min-width:260px;">
-				<button type="button" id="an-url-fetch-btn" class="button button-primary button-large">جلب بيانات المنتج الآن</button>
+		<?php if ( $is_amazon ) : ?>
+			<div class="an-card an-amz-box" id="an-amazon-fetch-box" style="margin-bottom:18px;">
+				<h2>1. سحب منتج من Amazon (بالرابط أو رمز ASIN)</h2>
+				<p class="description">الصق رابط المنتج من أمازون (مثال: <code>amazon.eg/dp/...</code>) أو أدخل رمز <strong>ASIN</strong> المكون من 10 أحرف لسحب العنوان، السعر، المميزات، الصور عالية الدقة، وكل الألوان المتاحة تلقائياً.</p>
+				<div class="an-url-fetch-row">
+					<select id="an-amz-market" aria-label="اختر متجر أمازون" style="min-width:155px;">
+						<option value="amazon.eg">amazon.eg (مصر)</option>
+						<option value="amazon.sa">amazon.sa (السعودية)</option>
+						<option value="amazon.ae">amazon.ae (الإمارات)</option>
+						<option value="amazon.com">amazon.com (العالمي)</option>
+						<option value="amazon.co.uk">amazon.co.uk (بريطانيا)</option>
+					</select>
+					<input id="an-amz-input" type="text" dir="ltr" class="regular-text" placeholder="https://www.amazon.eg/dp/B0XXXXXXXX أو B0D1234567" style="flex:1;min-width:260px;">
+					<button type="button" id="an-amz-fetch-btn" class="button button-primary button-large">سحب بيانات المنتج من Amazon</button>
+				</div>
+				<p id="an-amz-status" class="description" style="margin-top:10px;" aria-live="polite"></p>
+				<details id="an-amz-html-wrap" style="margin-top:10px;">
+					<summary style="cursor:pointer;font-weight:700;color:#07518A;">في حال طلب أمازون تحقق CAPTCHA: استورد عبر كود الصفحة HTML مباشرة من متصفحك</summary>
+					<div style="margin-top:8px;">
+						<textarea id="an-amz-html" rows="4" class="large-text" dir="ltr" placeholder="افتح صفحة المنتج في متصفحك، اضغط Ctrl+U ثم انسخ الكود والصقه هنا..."></textarea>
+						<p style="margin-top:8px;">
+							<button type="button" id="an-amz-parse-html-btn" class="button">تحليل واستخراج البيانات من كود HTML الآن</button>
+						</p>
+					</div>
+				</details>
 			</div>
-			<p id="an-url-fetch-status" class="description" style="margin-top:10px;" aria-live="polite"></p>
-		</div>
+		<?php else : ?>
+			<div class="an-card" id="an-url-fetch-box" style="margin-bottom:18px;">
+				<h2>1. جلب بيانات المنتج من أي رابط (URL)</h2>
+				<p class="description">الصق رابط صفحة المنتج من أي متجر إلكتروني واضغط «جلب بيانات المنتج»، ليتم سحب الاسم والسعر والوصف والصور تلقائياً للمراجعة قبل النشر.</p>
+				<div class="an-url-fetch-row">
+					<input id="an-url-input" type="url" dir="ltr" class="regular-text" placeholder="https://example.com/product/..." style="flex:1;min-width:260px;">
+					<button type="button" id="an-url-fetch-btn" class="button button-primary button-large">جلب بيانات المنتج الآن</button>
+				</div>
+				<p id="an-url-fetch-status" class="description" style="margin-top:10px;" aria-live="polite"></p>
+			</div>
+		<?php endif; ?>
 
 		<div class="an-card">
 			<h2>2. مراجعة وتعديل المنتج قبل إضافته للمتجر</h2>
@@ -1230,6 +1260,7 @@ class Abou_Nakhra_Admin_Customizer {
 			<form id="an-url-import-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
 				<?php wp_nonce_field( 'an_import_product_from_url' ); ?>
 				<input type="hidden" name="action" value="an_import_product_from_url">
+				<input type="hidden" name="redirect_tab" value="<?php echo esc_attr( $redirect_tab ); ?>">
 				<input type="hidden" id="an-imp-source-url" name="source_url" value="">
 
 				<div class="an-form-grid">
@@ -1315,6 +1346,10 @@ class Abou_Nakhra_Admin_Customizer {
 		}
 		check_admin_referer( 'an_import_product_from_url' );
 
+		$redirect_tab = in_array( $_POST['redirect_tab'] ?? 'import_url', array( 'import_url', 'amazon' ), true )
+			? sanitize_key( wp_unslash( $_POST['redirect_tab'] ) )
+			: 'import_url';
+
 		$name       = sanitize_text_field( wp_unslash( $_POST['product_name'] ?? '' ) );
 		$cat_id     = absint( $_POST['product_cat'] ?? 0 );
 		$reg_price  = wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['regular_price'] ?? '' ) ) );
@@ -1331,16 +1366,17 @@ class Abou_Nakhra_Admin_Customizer {
 		$sku        = trim( sanitize_text_field( wp_unslash( $_POST['sku'] ?? '' ) ) );
 
 		if ( '' === $name || (float) $reg_price <= 0 ) {
-			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( 'يرجى إدخال اسم المنتج وسعر أساسي أكبر من صفر.' ) ) ) );
+			wp_safe_redirect( self::dashboard_tab_url( $redirect_tab, array( 'an_error' => rawurlencode( 'يرجى إدخال اسم المنتج وسعر أساسي أكبر من صفر.' ) ) ) );
 			exit;
 		}
 		if ( '' !== $sale_price && (float) $sale_price >= (float) $reg_price ) {
-			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' ) ) ) );
+			wp_safe_redirect( self::dashboard_tab_url( $redirect_tab, array( 'an_error' => rawurlencode( 'سعر العرض يجب أن يكون أقل من السعر الأساسي.' ) ) ) );
 			exit;
 		}
 		if ( '' === $sku || wc_get_product_id_by_sku( $sku ) > 0 ) {
+			$prefix = ( 'amazon' === $redirect_tab ) ? 'AMZ-' : 'AN-URL-';
 			do {
-				$sku = 'AN-URL-' . strtoupper( substr( wp_generate_password( 6, false, false ), 0, 6 ) );
+				$sku = $prefix . strtoupper( substr( wp_generate_password( 6, false, false ), 0, 6 ) );
 			} while ( wc_get_product_id_by_sku( $sku ) > 0 );
 		}
 
@@ -1374,22 +1410,22 @@ class Abou_Nakhra_Admin_Customizer {
 				'file_input_key'       => 'product_image_file',
 				'main_image_url'       => $main_url,
 				'gallery_image_urls'   => $gallery_urls,
-				'sku_prefix'           => 'AN-URL-',
+				'sku_prefix'           => ( 'amazon' === $redirect_tab ) ? 'AMZ-' : 'AN-URL-',
 				'allow_existing_sku'   => false,
-				'log_action'           => 'استيراد منتج من رابط',
-				'log_note'             => $source_url ? 'المصدر: ' . $source_url : 'استيراد من URL',
-				'log_source'           => 'url_import',
+				'log_action'           => ( 'amazon' === $redirect_tab ) ? 'استيراد منتج من Amazon' : 'استيراد منتج من رابط',
+				'log_note'             => $source_url ? 'المصدر: ' . $source_url : ( ( 'amazon' === $redirect_tab ) ? 'استيراد Amazon' : 'استيراد من URL' ),
+				'log_source'           => ( 'amazon' === $redirect_tab ) ? 'amazon_import' : 'url_import',
 			)
 		);
 
 		if ( empty( $result['ok'] ) ) {
-			wp_safe_redirect( self::dashboard_tab_url( 'import_url', array( 'an_error' => rawurlencode( (string) ( $result['error'] ?? 'تعذر حفظ المنتج.' ) ) ) ) );
+			wp_safe_redirect( self::dashboard_tab_url( $redirect_tab, array( 'an_error' => rawurlencode( (string) ( $result['error'] ?? 'تعذر حفظ المنتج.' ) ) ) ) );
 			exit;
 		}
 
 		wp_safe_redirect(
 			self::dashboard_tab_url(
-				'import_url',
+				$redirect_tab,
 				array(
 					'imported_pid' => (int) $result['product_id'],
 					'an_notice'    => rawurlencode( 'تم استيراد وإضافة المنتج «' . $name . '» بنجاح.' ),
