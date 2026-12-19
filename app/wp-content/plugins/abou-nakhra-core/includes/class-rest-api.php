@@ -112,7 +112,7 @@ class Abou_Nakhra_REST_API {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( __CLASS__, 'handle_admin_fetch_product_url' ),
-				'permission_callback' => static fn() => Abou_Nakhra_Roles::can_create_products() || current_user_can( 'manage_woocommerce' ),
+				'permission_callback' => static fn() => Abou_Nakhra_Roles::can_import_url() || current_user_can( 'manage_woocommerce' ),
 			)
 		);
 
@@ -122,7 +122,7 @@ class Abou_Nakhra_REST_API {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( __CLASS__, 'handle_admin_fetch_amazon_product' ),
-				'permission_callback' => static fn() => Abou_Nakhra_Roles::can_create_products() || current_user_can( 'manage_woocommerce' ),
+				'permission_callback' => static fn() => Abou_Nakhra_Roles::can_import_amazon() || current_user_can( 'manage_woocommerce' ),
 			)
 		);
 	}

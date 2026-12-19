@@ -82,7 +82,8 @@ class Abou_Nakhra_Admin_Users {
 			<div class="an-perm-presets" style="margin:10px 0 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
 				<strong>قوالب سريعة:</strong>
 				<button type="button" class="button" data-perm-preset="create_products,edit_own_products,delete_own_products" data-target-scope="new-user">موظف منتجات (إنشاء + تعديل وحذف منتجاته فقط)</button>
-				<button type="button" class="button" data-perm-preset="create_products,edit_all_products,manage_stock,manage_categories" data-target-scope="new-user">مسؤول كتالوج ومخزون (بدون حذف/إعدادات)</button>
+				<button type="button" class="button" data-perm-preset="import_from_url,import_from_amazon,edit_own_products,delete_own_products" data-target-scope="new-user">موظف سحب منتجات من Amazon والمواقع</button>
+				<button type="button" class="button" data-perm-preset="create_products,import_from_url,import_from_amazon,edit_all_products,manage_stock,manage_categories" data-target-scope="new-user">مسؤول كتالوج ومخزون (بدون حذف/إعدادات)</button>
 				<button type="button" class="button" data-perm-preset="manage_orders,manage_shipping" data-target-scope="new-user">مسؤول طلبات وشحن فقط</button>
 				<button type="button" class="button" data-perm-preset="" data-target-scope="new-user">مسح الاختيارات</button>
 			</div>
@@ -165,7 +166,8 @@ class Abou_Nakhra_Admin_Users {
 								<div class="an-perm-presets" style="margin:8px 0 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
 									<small><strong>تحديد سريع:</strong></small>
 									<button type="button" class="button button-small" data-perm-preset="create_products,edit_own_products,delete_own_products" data-target-scope="user-<?php echo esc_attr( (string) $uid ); ?>">إضافة + تعديل وحذف منتجاته فقط</button>
-									<button type="button" class="button button-small" data-perm-preset="create_products,edit_all_products,delete_all_products,manage_stock,manage_categories" data-target-scope="user-<?php echo esc_attr( (string) $uid ); ?>">كل صلاحيات المنتجات والأقسام</button>
+									<button type="button" class="button button-small" data-perm-preset="import_from_url,import_from_amazon,edit_own_products,delete_own_products" data-target-scope="user-<?php echo esc_attr( (string) $uid ); ?>">سحب من المواقع وأمازون</button>
+									<button type="button" class="button button-small" data-perm-preset="create_products,import_from_url,import_from_amazon,edit_all_products,delete_all_products,manage_stock,manage_categories" data-target-scope="user-<?php echo esc_attr( (string) $uid ); ?>">كل صلاحيات المنتجات والأقسام</button>
 									<button type="button" class="button button-small" data-perm-preset="" data-target-scope="user-<?php echo esc_attr( (string) $uid ); ?>">إلغاء الكل</button>
 								</div>
 

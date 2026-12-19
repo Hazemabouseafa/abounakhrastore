@@ -486,8 +486,8 @@ class Abou_Nakhra_Admin {
 		$dash_paged  = max( 1, absint( $_GET['dash_paged'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$tab_perms   = array(
 			'products'   => Abou_Nakhra_Roles::can_access_products_area(),
-			'import_url' => Abou_Nakhra_Roles::can_create_products(),
-			'amazon'     => Abou_Nakhra_Roles::can_create_products(),
+			'import_url' => Abou_Nakhra_Roles::can_import_url(),
+			'amazon'     => Abou_Nakhra_Roles::can_import_amazon(),
 			'categories' => Abou_Nakhra_Roles::can_manage_categories(),
 			'hero'       => Abou_Nakhra_Roles::can_manage_homepage(),
 			'ticker'     => Abou_Nakhra_Roles::can_manage_homepage(),

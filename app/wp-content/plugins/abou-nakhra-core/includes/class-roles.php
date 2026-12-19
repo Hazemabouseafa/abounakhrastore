@@ -35,7 +35,17 @@ class Abou_Nakhra_Roles {
 			'create_products'     => array(
 				'group' => 'المنتجات (إنشاء / تعديل / حذف)',
 				'label' => 'إنشاء وإضافة منتجات جديدة',
-				'desc'  => 'إضافة منتجات يدوياً أو سحب منتج من رابط (URL)',
+				'desc'  => 'إضافة منتجات يدوياً من لوحة التحكم',
+			),
+			'import_from_url'     => array(
+				'group' => 'أدوات سحب المنتجات من المواقع',
+				'label' => 'استخدام أيقونة سحب المنتجات من الروابط (URL)',
+				'desc'  => 'إظهار واستخدام أداة سحب المنتجات من أي رابط متجر خارجي',
+			),
+			'import_from_amazon'  => array(
+				'group' => 'أدوات سحب المنتجات من المواقع',
+				'label' => 'استخدام أيقونة سحب المنتجات من Amazon',
+				'desc'  => 'إظهار واستخدام أداة سحب المنتجات من أمازون عبر الرابط أو ASIN',
 			),
 			'edit_own_products'   => array(
 				'group' => 'المنتجات (إنشاء / تعديل / حذف)',
@@ -103,6 +113,8 @@ class Abou_Nakhra_Roles {
 			'abou_view_dashboard',
 			'abou_view_products_menu',
 			'abou_create_products',
+			'abou_import_url',
+			'abou_import_amazon',
 			'abou_edit_own_products',
 			'abou_edit_all_products',
 			'abou_delete_own_products',
@@ -207,6 +219,8 @@ class Abou_Nakhra_Roles {
 			'abou_manage_settings',
 			'abou_manage_users',
 			'abou_create_products',
+			'abou_import_url',
+			'abou_import_amazon',
 			'abou_edit_own_products',
 			'abou_edit_all_products',
 			'abou_delete_own_products',
@@ -258,7 +272,7 @@ class Abou_Nakhra_Roles {
 		if ( user_can( $user_id, 'abou_manage_inventory' ) ) {
 			$mapped = array_merge(
 				$mapped,
-				array( 'create_products', 'edit_own_products', 'edit_all_products', 'delete_own_products', 'delete_all_products', 'manage_stock', 'manage_categories' )
+				array( 'create_products', 'import_from_url', 'import_from_amazon', 'edit_own_products', 'edit_all_products', 'delete_own_products', 'delete_all_products', 'manage_stock', 'manage_categories' )
 			);
 		}
 		if ( user_can( $user_id, 'abou_import_export' ) ) {
@@ -319,6 +333,22 @@ class Abou_Nakhra_Roles {
 			$caps['read_product']         = true;
 			$caps['assign_product_terms'] = true;
 			$has_product_area             = true;
+		}
+		if ( in_array( 'import_from_url', $granted, true ) ) {
+			$caps['abou_import_url']      = true;
+			$caps['upload_files']         = true;
+			$caps['edit_products']        = true;
+			$caps['publish_products']     = true;
+			$caps['read_product']         = true;
+			$caps['assign_product_terms'] = true;
+		}
+		if ( in_array( 'import_from_amazon', $granted, true ) ) {
+			$caps['abou_import_amazon']   = true;
+			$caps['upload_files']         = true;
+			$caps['edit_products']        = true;
+			$caps['publish_products']     = true;
+			$caps['read_product']         = true;
+			$caps['assign_product_terms'] = true;
 		}
 		if ( in_array( 'edit_own_products', $granted, true ) ) {
 			$caps['abou_edit_own_products']  = true;
@@ -413,7 +443,7 @@ class Abou_Nakhra_Roles {
 		return $uid > 0 && ( self::is_admin_user( $uid ) || user_can( $uid, 'abou_manage_users' ) );
 	}
 
-	public static function can_create_products( int $user_id = 0 ): bool {
+	private static function has_custom_or_inventory_cap( string $custom_cap, int $user_id = 0 ): bool {
 		$uid = self::uid( $user_id );
 		if ( $uid <= 0 ) {
 			return false;
@@ -422,9 +452,21 @@ class Abou_Nakhra_Roles {
 			return true;
 		}
 		if ( self::user_has_custom_perms( $uid ) ) {
-			return user_can( $uid, 'abou_create_products' );
+			return user_can( $uid, $custom_cap );
 		}
-		return user_can( $uid, 'abou_manage_inventory' ) || user_can( $uid, 'abou_create_products' );
+		return user_can( $uid, 'abou_manage_inventory' ) || user_can( $uid, $custom_cap );
+	}
+
+	public static function can_create_products( int $user_id = 0 ): bool {
+		return self::has_custom_or_inventory_cap( 'abou_create_products', $user_id );
+	}
+
+	public static function can_import_url( int $user_id = 0 ): bool {
+		return self::has_custom_or_inventory_cap( 'abou_import_url', $user_id );
+	}
+
+	public static function can_import_amazon( int $user_id = 0 ): bool {
+		return self::has_custom_or_inventory_cap( 'abou_import_amazon', $user_id );
 	}
 
 	public static function can_edit_product( int $product_id, int $user_id = 0 ): bool {

@@ -1192,10 +1192,10 @@ class Abou_Nakhra_Admin_Customizer {
 	 * Render "Import Product from URL" or dedicated "Import from Amazon" Panel inside Overview.
 	 */
 	public static function render_import_url_panel( string $mode = 'url' ): void {
-		if ( ! Abou_Nakhra_Roles::can_create_products() ) {
+		$is_amazon = ( 'amazon' === $mode );
+		if ( $is_amazon ? ! Abou_Nakhra_Roles::can_import_amazon() : ! Abou_Nakhra_Roles::can_import_url() ) {
 			return;
 		}
-		$is_amazon    = ( 'amazon' === $mode );
 		$redirect_tab = $is_amazon ? 'amazon' : 'import_url';
 		$cats         = Abou_Nakhra_Homepage_Settings::get_ordered_categories( false, false );
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -1341,14 +1341,16 @@ class Abou_Nakhra_Admin_Customizer {
 	}
 
 	public static function handle_import_product_from_url(): void {
-		if ( ! Abou_Nakhra_Roles::can_create_products() ) {
-			wp_die( 'غير مصرح لك باستيراد أو إضافة منتجات.', 403 );
-		}
-		check_admin_referer( 'an_import_product_from_url' );
-
 		$redirect_tab = in_array( $_POST['redirect_tab'] ?? 'import_url', array( 'import_url', 'amazon' ), true )
 			? sanitize_key( wp_unslash( $_POST['redirect_tab'] ) )
 			: 'import_url';
+		$allowed      = ( 'amazon' === $redirect_tab )
+			? Abou_Nakhra_Roles::can_import_amazon()
+			: Abou_Nakhra_Roles::can_import_url();
+		if ( ! $allowed ) {
+			wp_die( 'غير مصرح لك باستخدام أداة سحب المنتجات من هذا المصدر.', 403 );
+		}
+		check_admin_referer( 'an_import_product_from_url' );
 
 		$name       = sanitize_text_field( wp_unslash( $_POST['product_name'] ?? '' ) );
 		$cat_id     = absint( $_POST['product_cat'] ?? 0 );
